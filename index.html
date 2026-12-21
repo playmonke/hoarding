@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.3</title>
+<title>Hoarding v0.4</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -36,6 +36,11 @@ button{font:inherit;font-weight:800;border:0;border-radius:14px;padding:12px 22p
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #load{font-size:13px;opacity:.8}
 #vrslot{margin-top:12px}
+input{font:inherit;font-weight:700;border:0;border-radius:12px;padding:11px 14px;min-height:44px;background:rgba(246,235,214,.92);color:#2A1A0E;width:240px}
+button.ghost{background:rgba(246,235,214,.16);color:var(--ink);border:2px solid rgba(246,235,214,.35)}
+button.small{padding:8px 14px;min-height:36px;font-size:13px}
+button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
+#roombox{margin:14px 0 6px;padding:12px 0;border-top:1px solid rgba(246,235,214,.2);border-bottom:1px solid rgba(246,235,214,.2)}
 </style>
 <div id="hud">
  <div id="top">
@@ -43,22 +48,33 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <div class="pill"><div>Cheeks <span id="cn">0</span>/10</div><div id="cheeks"></div></div>
   <div class="pill"><div>Stamina</div><div id="stam"><b></b></div></div>
   <div class="pill" id="stashpill"><div>Hoard <span id="hoard">0</span></div></div>
+  <div class="pill" id="roompill" style="display:none"><div id="roomtxt"></div><div id="mictxt" style="font-size:13px;opacity:.85"></div></div>
  </div>
  <div id="cross"></div>
  <div id="tip"></div>
  <div id="toast"></div>
- <div id="keys" class="pill">WASD move · Shift run · Mouse look · Click grab, or click a jar to sort · B burrow / leave home · E eat at home</div>
+ <div id="keys" class="pill">WASD move · Shift run · Mouse look · Click grab, or click a jar to sort · B burrow / leave home · E eat at home · M mute</div>
 </div>
 <div id="start">
  <div class="box">
   <h1>Hoarding</h1>
   <p>Forage the autumn woods. Stuff your cheeks. Take it home and sort your hoard.</p>
   <p id="load">Loading the forest…</p>
+  <div id="roombox">
+   <p><input id="pname" maxlength="12" placeholder="Your squirrel name" aria-label="Your squirrel name"></p>
+   <p><button id="mkroom" class="ghost">Make a room</button></p>
+   <p style="display:flex;gap:8px;justify-content:center"><input id="pcode" maxlength="4" placeholder="CODE" aria-label="Room code" style="width:110px;text-transform:uppercase;text-align:center;letter-spacing:4px"><button id="join" class="ghost">Join</button></p>
+   <p id="netstatus" role="status" aria-live="polite" style="font-size:14px;min-height:20px"></p>
+   <p><button id="hearme" class="ghost small" style="display:none">Hear my squirrel voice</button></p>
+  </div>
+  <p style="font-size:14px">Walking: <button id="wmonke" class="ghost small">Monke arms</button> <button id="wstick" class="ghost small">Joystick</button></p>
   <p><button id="play" disabled>Play on this computer</button></p>
   <div id="vrslot"></div>
-  <p style="font-size:13px;opacity:.75">In VR: left stick moves, right stick turns. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B switches seated and standing.</p>
+  <p style="font-size:13px;opacity:.75">In VR you walk like a monke: press your paws on the ground and push to move, and push down hard to hop. Click the left stick in to switch to joystick walking (and back). The right stick always turns smoothly. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B switches seated and standing, X mutes your voice.</p>
+  <p style="font-size:13px;opacity:.75">To play together: one person makes a room and shares the 4-letter code, the other types it and presses Join. Do this before pressing Enter VR.</p>
  </div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -236,17 +252,17 @@ const items=[];
 function pickKind(){let t=0;for(const k of KEYS)t+=FOOD[k].w;let r=Math.random()*t;for(const k of KEYS){r-=FOOD[k].w;if(r<=0)return k}return 'acorn'}
 const spawns=[];
 for(let i=0;i<140;i++){
- const t=treeSpots[Math.floor(Math.random()*treeSpots.length)];
- const near=Math.random()<.7;
- const x=near?t.x+R(-3,3):R(-45,45),z=near?t.z+R(-3,3):R(-60,40);
+ const t=treeSpots[Math.floor(rnd()*treeSpots.length)];
+ const near=rnd()<.7;
+ const x=near?t.x+RS(-3,3):RS(-45,45),z=near?t.z+RS(-3,3):RS(-60,40);
  if(Math.hypot(x,z)>90)continue;
  spawns.push({x,z,item:null,timer:R(0,4)});
 }
 const sparkle=new THREE.SpriteMaterial({map:dotTex,color:0xFFE6A0,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
-function spawnAt(s){
- const k=pickKind();const m=foodMesh(k);m.position.set(s.x,groundY(s.x,s.z),s.z);m.rotation.y=Math.random()*6;m.scale.setScalar(1.25);
+function spawnAt(s,kk){
+ const k=kk||pickKind();const m=foodMesh(k);m.position.set(s.x,groundY(s.x,s.z),s.z);m.rotation.y=Math.random()*6;m.scale.setScalar(1.25);
  if(FOOD[k].rar!='Common'){const sp=new THREE.Sprite(sparkle);sp.scale.setScalar(FOOD[k].rar=='Very rare'?.7:.4);sp.position.y=.12;m.add(sp);m.userData.sp=sp}
- forest.add(m);s.item=m;m.userData.spawn=s;items.push(m);
+ forest.add(m);s.item=m;m.userData.spawn=s;items.push(m);return k;
 }
 
 // ---------- HOME (inside the tree) ----------
@@ -350,11 +366,11 @@ function hud(){
 // VR wrist HUD
 const wc=document.createElement('canvas');wc.width=256;wc.height=128;const wctx=wc.getContext('2d');const wTex=new THREE.CanvasTexture(wc);wTex.colorSpace=THREE.SRGBColorSpace;
 const wrist=new THREE.Mesh(new THREE.PlaneGeometry(.12,.06),new THREE.MeshBasicMaterial({map:wTex,transparent:true}));
-function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
+function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.fillText(walk=='monke'?'Monke walk':'Stick walk',150,38);if(NET.on)wctx.fillText('Room '+NET.code+' · '+(Object.keys(NET.players).length+1)+(NET.stream?(NET.muted?' · muted':' · mic'):''),130,72);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
 
 // ---------- CONTROLS ----------
 const keys={};let yaw=0,pitch=0,locked=false;
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code=='KeyB')toggleHome();if(e.code=='KeyE')eat()});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code=='KeyB')toggleHome();if(e.code=='KeyE')eat();if(e.code=='KeyM')toggleMute()});
 addEventListener('keyup',e=>keys[e.code]=false);
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;$('start').style.display=locked||renderer.xr.isPresenting?'none':'flex';$('play').textContent='Keep playing'});
 addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.0022;pitch=Math.max(-1.3,Math.min(1.3,pitch-e.movementY*.0022))});
@@ -373,7 +389,7 @@ function lookTarget(){
 let held=null;// desktop: picked basket item to sort
 function stuff(item){
  if(st.cheeks.length>=10){toast('Your cheeks are full. Press B to go home.');return false}
- st.cheeks.push(item.userData.kind);const s=item.userData.spawn;forest.remove(item);items.splice(items.indexOf(item),1);s.item=null;s.timer=R(40,90);
+ st.cheeks.push(item.userData.kind);const s=item.userData.spawn;netTake(item);forest.remove(item);items.splice(items.indexOf(item),1);s.item=null;s.timer=R(40,90);
  const f=FOOD[item.userData.kind];toast(`Nom! ${f.name} (${f.rar})`+(st.cheeks.length>=10?' · Cheeks full!':''));return true;
 }
 function clickAct(){
@@ -394,6 +410,7 @@ function eat(){
  st.hoard[k]--;st.stamina=Math.min(100,st.stamina+25);refreshJars();save();toast(`Ate a ${FOOD[k].name.toLowerCase()} · stamina +25`);
 }
 function toggleHome(){
+ for(const h of (typeof hands!='undefined'?hands:[]))h.anchor=null;if(typeof mvel!='undefined'){mvel.set(0,0,0);vy=0}
  if(st.where=='forest'){
   st.fpos=[rig.position.x,rig.position.y,rig.position.z];st.fyaw=yaw;st.where='home';forest.visible=false;home.visible=true;
   rig.position.set(0,0,-998.6);yaw=0;scene.fog.far=1e5;scene.fog.near=1e5;
@@ -407,13 +424,17 @@ function toggleHome(){
 // XR controllers
 const hands=[];
 let seated=true;const SEAT=0.45;
+let walk='monke';try{walk=localStorage.getItem('hoarding-walk')||'monke'}catch(e){}
+function setWalk(w,say){walk=w;try{localStorage.setItem('hoarding-walk',w)}catch(e){}$('wmonke').classList.toggle('sel',w=='monke');$('wstick').classList.toggle('sel',w=='stick');if(say)toast(w=='monke'?'Monke walking: push the ground with your paws':'Joystick walking: left stick moves')}
+$('wmonke').onclick=()=>setWalk('monke');$('wstick').onclick=()=>setWalk('stick');setWalk(walk);
+let vy=0,airborne=false;const mvel=new THREE.Vector3();
 const rayMat=new THREE.LineBasicMaterial({color:0xFFE6A8,transparent:true,opacity:.6});
 for(let i=0;i<2;i++){
  const ctrl=renderer.xr.getController(i);rig.add(ctrl);
  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-1)]),rayMat);line.scale.z=6;ctrl.add(line);
  const grip=renderer.xr.getControllerGrip(i);rig.add(grip);
  const paw=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),mat(0x8A6248));paw.scale.set(1,.8,1.2);grip.add(paw);
- const h={grip,ctrl,line,holding:null,flying:null,index:i,prevGrip:false,prevTrig:false};hands.push(h);
+ const h={grip,ctrl,line,holding:null,flying:null,index:i,prevGrip:false,prevTrig:false,anchor:null,last:new THREE.Vector3(),hv:new THREE.Vector3()};hands.push(h);
  grip.addEventListener('connected',e=>{h.hand=e.data.handedness;h.gamepad=e.data.gamepad;if(h.hand=='left'){grip.add(wrist);wrist.position.set(0,.05,.05);wrist.rotation.x=-1.0}});
 }
 const vb=VRButton.createButton(renderer);vb.style.position='static';vb.style.margin='0 auto';$('vrslot').appendChild(vb);
@@ -433,7 +454,7 @@ function xrUpdate(dt){
  let moveX=0,moveY=0,turn=0;
  for(const h of hands){
   const gp=h.gamepad;if(!gp)continue;const ax=gp.axes;const sx=ax[2]??0,sy=ax[3]??0;
-  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed}
+  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed;if(gp.buttons[4]?.pressed&&!h.prevX)toggleMute();h.prevX=gp.buttons[4]?.pressed;if(gp.buttons[3]?.pressed&&!h.prevS)setWalk(walk=='monke'?'stick':'monke',true);h.prevS=gp.buttons[3]?.pressed}
   else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA)eat();h.prevA=gp.buttons[4]?.pressed;
    if(gp.buttons[5]?.pressed&&!h.prevB){seated=!seated;toast(seated?'Seated mode: the ground is closer':'Standing mode');}h.prevB=gp.buttons[5]?.pressed}
   const trig=gp.buttons[0]?.pressed, g=gp.buttons[1]?.pressed;
@@ -444,7 +465,7 @@ function xrUpdate(dt){
   if(g&&!h.prevGrip&&!h.holding&&!h.flying){
    const pool=st.where=='forest'?items:basketItems;let best=null,bd=.25;
    for(const it of pool){const d=it.getWorldPosition(new THREE.Vector3()).distanceTo(tmpV);if(d<bd){bd=d;best=it}}
-   if(best){h.holding=best;h.grip.attach(best)}
+   if(best){h.holding=best;h.grip.attach(best);if(st.where=='forest')netTake(best)}
   }
   // trigger: pull from afar / stuff held / sort into jar
   if(trig&&!h.prevTrig&&st.where=='home'){const t=pointAt(h);const jk=t&&Object.keys(jars).find(k=>jars[k].g===t);if(jk)sortCurrent(jk)}
@@ -453,7 +474,7 @@ function xrUpdate(dt){
     if(st.where=='forest')stuffHeld(h);
     else{const t=pointAt(h);const jk=t&&Object.keys(jars).find(k=>jars[k].g===t);const it=h.holding;
      if(jk){if(jk===it.userData.kind){h.holding=null;home.attach(it);sortInto(it,jk)}else toast(`That goes in the ${FOOD[it.userData.kind].name} jar.`)}}
-   }else if(target&&(st.where=='forest'?items.includes(target):basketItems.includes(target))){h.flying=target;h.flyT=0}
+   }else if(target&&(st.where=='forest'?items.includes(target):basketItems.includes(target))){h.flying=target;h.flyT=0;if(st.where=='forest')netTake(target)}
   }
   if(h.flying){
    const it=h.flying;h.flyT+=dt*4;const wp=it.getWorldPosition(new THREE.Vector3());wp.lerp(tmpV,Math.min(1,h.flyT));
@@ -472,17 +493,49 @@ function xrUpdate(dt){
   h.prevGrip=g;h.prevTrig=trig;
  }
  // gentle smooth turn with easing
- const tTarget=Math.abs(turn)>.2?-Math.sign(turn)*Math.min(1,(Math.abs(turn)-.2)/.8)*1.3:0;
- turnVel+=(tTarget-turnVel)*Math.min(1,dt*6);
+ const tTarget=Math.abs(turn)>.15?-Math.sign(turn)*Math.pow(Math.min(1,(Math.abs(turn)-.15)/.8),1.4)*2.4:0;
+ turnVel+=(tTarget-turnVel)*Math.min(1,dt*8);
  if(Math.abs(turnVel)>.001){const a=turnVel*dt;const hp=headPos.clone();rig.position.sub(hp);rig.position.applyAxisAngle(UP,a);rig.position.add(hp);rig.rotation.y+=a}
  // gentle smooth move with acceleration
  const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=new THREE.Vector3().crossVectors(f,UP);
- const mag=Math.hypot(moveX,moveY);const want=new THREE.Vector3();
+ const mag=walk=='stick'?Math.hypot(moveX,moveY):0;const want=new THREE.Vector3();
  if(mag>.15){const run=mag>.95;const spd=(st.stamina<20?1.1:run?2.8:1.7)*Math.min(1,(mag-.15)/.7);want.addScaledVector(f,-moveY/mag*spd).addScaledVector(r,moveX/mag*spd);st.stamina=Math.max(0,st.stamina-(run?2.0:.9)*dt)}
  vel.lerp(want,Math.min(1,dt*(want.lengthSq()?4:6)));
  rig.position.addScaledVector(vel,dt);
- if(st.where=='forest'){const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}rig.position.y=groundY(rig.position.x,rig.position.z)-(seated?SEAT:0)}
- else{const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}rig.position.y=-(seated?SEAT:0)}
+ const floorAt=(x,z)=>(st.where=='forest'?groundY(x,z):0);
+ const rigFloor=()=>floorAt(rig.position.x,rig.position.z)-(seated?SEAT:0);
+ if(walk=='monke'){
+  // Gorilla-style: a paw pressed on the ground stays put, and your body moves the other way
+  let touching=0;const push=new THREE.Vector3();
+  for(const h of hands){
+   if(!h.gamepad)continue;h.grip.getWorldPosition(tmpV);
+   h.hv.copy(tmpV).sub(h.last).divideScalar(Math.max(dt,1e-3));h.last.copy(tmpV);
+   const fl=floorAt(tmpV.x,tmpV.z)+.03;
+   if(tmpV.y<=fl){
+    if(!h.anchor){h.anchor=tmpV.clone();h.anchor.y=fl;try{h.gamepad.hapticActuators?.[0]?.pulse(.25,30)}catch(e){}}
+    push.add(h.anchor.clone().sub(tmpV));touching++;
+   }else if(h.anchor&&tmpV.y>fl+.06)h.anchor=null;
+  }
+  if(touching){
+   push.divideScalar(touching);
+   const lim=.25;if(push.length()>lim)push.setLength(lim);
+   rig.position.add(push);
+   for(const h of hands){if(h.anchor){h.grip.getWorldPosition(tmpV);h.last.copy(tmpV)}}
+   // momentum from the push, so you glide a little after letting go
+   const sp=push.clone().divideScalar(Math.max(dt,1e-3));mvel.lerp(sp,.5);if(mvel.length()>6)mvel.setLength(6);
+   vy=Math.max(0,mvel.y);airborne=false;
+   if(push.lengthSq()>1e-6)st.stamina=Math.max(0,st.stamina-.6*dt);
+  }else{
+   rig.position.x+=mvel.x*dt;rig.position.z+=mvel.z*dt;
+   vy-=9.8*dt;rig.position.y+=vy*dt;
+   const fr=airborne?.6:4;mvel.x*=Math.max(0,1-fr*dt);mvel.z*=Math.max(0,1-fr*dt);
+  }
+  const f0=rigFloor();
+  if(rig.position.y<=f0){rig.position.y=f0;if(!touching){vy=0;mvel.y=0}airborne=false}else if(!touching)airborne=rig.position.y>f0+.05;
+  if(rig.position.y>f0+2.5)rig.position.y=f0+2.5;
+ }else{mvel.set(0,0,0);vy=0;for(const h of hands)h.anchor=null;rig.position.y=rigFloor()}
+ if(st.where=='forest'){const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}}
+ else{const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}}
 }
 
 // ---------- DAY / NIGHT ----------
@@ -498,6 +551,198 @@ function daylight(){
  fireflies.material.opacity=1-d;fireflies.visible=d<.95;
  home.userData.win.material.color.set(d>.5?0xF6E2B0:0x1E140C);
  homeLights[0].intensity=d>.5?.5:1.6;homeLights[1].intensity=d>.5?.5:1.1;
+}
+
+// ---------- MULTIPLAYER (room codes + squirrel voice) ----------
+const NET={on:false,host:false,peer:null,conns:{},hostConn:null,code:'',name:'Squirrel',myId:'',players:{},stream:null,mic:null,ac:null,monitor:null,muted:false,calls:{},audios:{},sendT:0,timeT:0};
+window.__net=NET;
+const CODE_CH='BCDFGHJKLMNPQRSTVWXZ';
+const PEER_OPTS=(()=>{const q=new URLSearchParams(location.search);return q.get('peerhost')?{host:q.get('peerhost'),port:+(q.get('peerport')||9000),path:'/',secure:false,config:{iceServers:[]}}:{}})();
+const hostId=c=>'hoarding-sq-'+c;
+const setNet=t=>{$('netstatus').textContent=t};
+const genCode=()=>Array.from({length:4},()=>CODE_CH[Math.floor(Math.random()*CODE_CH.length)]).join('');
+
+// --- squirrel voice changer: pitch up with a small granular shifter ---
+const WORKLET=`class P extends AudioWorkletProcessor{constructor(){super();this.N=8192;this.b=new Float32Array(this.N);this.w=0;this.p=0;this.G=1400;this.ratio=1.75}
+process(i,o){const inp=i[0]&&i[0][0],out=o[0];if(!inp)return true;const N=this.N,G=this.G,b=this.b;
+for(let n=0;n<inp.length;n++){b[this.w]=inp[n];this.p+=(this.ratio-1)/G;if(this.p>=1)this.p-=1;let s=0;
+for(let k=0;k<2;k++){let ph=this.p+k*.5;if(ph>=1)ph-=1;const d=(1-ph)*G+2;let r=this.w-d;while(r<0)r+=N;const i0=r|0,f=r-i0;const v=b[i0]*(1-f)+b[(i0+1)%N]*f;const wv=Math.sin(Math.PI*ph);s+=v*wv*wv}
+for(const ch of out)ch[n]=s;this.w=(this.w+1)%N}return true}}registerProcessor('squeak',P)`;
+async function startVoice(){
+ if(NET.stream)return true;
+ try{
+  const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  const ac=new AudioContext();await ac.resume();
+  const src=ac.createMediaStreamSource(mic),dest=ac.createMediaStreamDestination();
+  const hp=ac.createBiquadFilter();hp.type='highpass';hp.frequency.value=140;
+  let node;try{await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET],{type:'application/javascript'})));node=new AudioWorkletNode(ac,'squeak',{outputChannelCount:[1]})}
+  catch(e){node=ac.createGain();toast('Voice changer could not start, so your normal voice is used')}
+  const pk=ac.createBiquadFilter();pk.type='peaking';pk.frequency.value=2800;pk.gain.value=5;pk.Q.value=.8;
+  const comp=ac.createDynamicsCompressor();
+  src.connect(hp).connect(node).connect(pk).connect(comp).connect(dest);
+  NET.mic=mic;NET.stream=dest.stream;NET.ac=ac;NET.out=comp;$('hearme').style.display='';
+  return true;
+ }catch(e){setNet('No microphone, so you can listen but not talk.');return false}
+}
+$('hearme').onclick=async()=>{
+ if(!NET.stream&&!(await startVoice()))return;
+ if(NET.monitor){NET.out.disconnect(NET.monitor);NET.monitor=null;$('hearme').textContent='Hear my squirrel voice'}
+ else{NET.monitor=NET.ac.destination;NET.out.connect(NET.monitor);$('hearme').textContent='Stop hearing my voice (use headphones)'}
+};
+function toggleMute(){
+ if(!NET.stream){toast(NET.on?'No microphone in this room':'Mute works when you are in a room');return}
+ NET.muted=!NET.muted;NET.stream.getAudioTracks().forEach(t=>t.enabled=!NET.muted);toast(NET.muted?'Muted':'Mic on');
+}
+function wireCall(c){
+ NET.calls[c.peer]=c;
+ c.on('stream',s=>{let a=NET.audios[c.peer];if(!a){a=document.createElement('audio');a.autoplay=true;a.playsInline=true;document.body.appendChild(a);NET.audios[c.peer]=a}a.srcObject=s;a.play().catch(()=>{})});
+ c.on('close',()=>{delete NET.calls[c.peer]});c.on('error',()=>{delete NET.calls[c.peer]});
+}
+function ensureCall(id,theyMic){
+ if(NET.calls[id]||id===NET.myId||!NET.peer)return;
+ if(NET.stream&&(!theyMic||NET.myId<id))wireCall(NET.peer.call(id,NET.stream));
+}
+function makePeer(id){
+ const p=id?new Peer(id,PEER_OPTS):new Peer(PEER_OPTS);
+ p.on('call',c=>{c.answer(NET.stream||undefined);wireCall(c)});
+ return p;
+}
+
+// --- other squirrels ---
+const avMat=new THREE.MeshLambertMaterial({color:0x7A5A44});
+function nameTex(n){const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.fillStyle='rgba(40,26,16,.75)';x.beginPath();x.roundRect(8,8,240,48,24);x.fill();x.fillStyle='#F6EBD6';x.font='bold 30px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(n,128,33);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t}
+function makeAvatar(name){
+ const root=new THREE.Group();scene.add(root);
+ const head=new THREE.Group();root.add(head);
+ head.add(new THREE.Mesh(new THREE.SphereGeometry(.15,16,12),avMat));
+ for(const sx of [-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(.05,10,8),avMat);e.scale.set(.8,1.3,.6);e.position.set(sx*.08,.13,0);head.add(e)}
+ const body=new THREE.Group();root.add(body);
+ const b=new THREE.Mesh(new THREE.SphereGeometry(.5,16,12),avMat);body.add(b);
+ const tc=new THREE.CatmullRomCurve3([new THREE.Vector3(0,-.35,.35),new THREE.Vector3(0,-.1,.75),new THREE.Vector3(0,.4,.85),new THREE.Vector3(0,.75,.6),new THREE.Vector3(0,.8,.35)]);
+ const tail=new THREE.Mesh(new THREE.TubeGeometry(tc,20,.16,10),avMat);body.add(tail);
+ const paws=[0,1].map(()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),avMat);m.scale.set(1,.8,1.2);root.add(m);return m});
+ const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:nameTex(name),transparent:true,depthWrite:false}));tag.scale.set(.5,.125,1);root.add(tag);
+ return {root,head,body,paws,tag,name,cur:null};
+}
+function playerPose(id,d){
+ let p=NET.players[id];
+ if(!p){p=NET.players[id]=makeAvatar(d.n||'Squirrel');toast(`${d.n||'A squirrel'} joined the room`)}
+ if(d.n&&d.n!==p.name){p.name=d.n;p.tag.material.map=nameTex(d.n)}
+ p.d=d;p.seen=performance.now();
+ ensureCall(id,!!d.m);
+}
+function removePlayer(id){
+ const p=NET.players[id];if(p){scene.remove(p.root);toast(`${p.name} left`);delete NET.players[id]}
+ const a=NET.audios[id];if(a){a.srcObject=null;a.remove();delete NET.audios[id]}
+ if(NET.calls[id]){try{NET.calls[id].close()}catch(e){}delete NET.calls[id]}
+}
+const _v=new THREE.Vector3();
+function drawPlayers(dt){
+ const me=camera.getWorldPosition(new THREE.Vector3());
+ for(const id in NET.players){
+  const p=NET.players[id],d=p.d;if(!d)continue;
+  const vis=d.w=='forest'&&st.where=='forest';p.root.visible=vis;
+  const a=NET.audios[id];
+  if(!vis){if(a)a.volume=.6;continue}
+  const k=Math.min(1,dt*12);
+  if(!p.cur)p.cur={h:new THREE.Vector3(...d.h),y:d.h[3],l:d.l?new THREE.Vector3(...d.l):null,r:d.r?new THREE.Vector3(...d.r):null};
+  p.cur.h.lerp(_v.set(d.h[0],d.h[1],d.h[2]),k);
+  let dy=d.h[3]-p.cur.y;dy=Math.atan2(Math.sin(dy),Math.cos(dy));p.cur.y+=dy*k;
+  const g=groundY(p.cur.h.x,p.cur.h.z),hh=Math.max(.5,p.cur.h.y-g);
+  p.head.position.copy(p.cur.h);p.head.rotation.y=p.cur.y;
+  const bh=Math.max(.3,hh-.08);p.body.position.set(p.cur.h.x,g+bh*.5,p.cur.h.z);p.body.rotation.y=p.cur.y;p.body.scale.set(.62,bh,.62);
+  p.tag.position.set(p.cur.h.x,p.cur.h.y+.32,p.cur.h.z);
+  ['l','r'].forEach((s,i)=>{const pw=p.paws[i];if(d[s]){if(!p.cur[s])p.cur[s]=new THREE.Vector3(...d[s]);p.cur[s].lerp(_v.set(...d[s]),k);pw.position.copy(p.cur[s]);pw.visible=true}else{
+   // desktop players: paws in front of the chest
+   pw.position.set(p.cur.h.x-Math.sin(p.cur.y)*.25+Math.cos(p.cur.y)*(i?.12:-.12),p.cur.h.y-.3,p.cur.h.z-Math.cos(p.cur.y)*.25-Math.sin(p.cur.y)*(i?.12:-.12));pw.visible=true}});
+  if(a){const dist=p.cur.h.distanceTo(me);a.volume=Math.max(.12,Math.min(1,1-(dist-3)/30))}
+ }
+}
+function myPose(){
+ const h=camera.getWorldPosition(new THREE.Vector3()),f=new THREE.Vector3();camera.getWorldDirection(f);
+ const d={t:'p',id:NET.myId,n:NET.name,w:st.where,m:NET.stream?1:0,h:[+h.x.toFixed(3),+h.y.toFixed(3),+h.z.toFixed(3),+Math.atan2(-f.x,-f.z).toFixed(3)],l:0,r:0};
+ if(renderer.xr.isPresenting)for(const hd of hands){if(!hd.gamepad)continue;const p=hd.grip.getWorldPosition(new THREE.Vector3());d[hd.hand=='left'?'l':'r']=[+p.x.toFixed(3),+p.y.toFixed(3),+p.z.toFixed(3)]}
+ return d;
+}
+function foodState(){return spawns.map(s=>s.item&&!s.item.userData.claimed?s.item.userData.kind:null)}
+function loadFood(arr){
+ spawns.forEach((s,i)=>{if(s.item&&!s.item.userData.claimed){forest.remove(s.item);items.splice(items.indexOf(s.item),1);s.item=null}if(arr[i])spawnAt(s,arr[i]);else s.timer=60});
+}
+function netSend(m){
+ if(!NET.on)return;
+ if(NET.host){for(const id in NET.conns){try{NET.conns[id].send(m)}catch(e){}}}
+ else if(NET.hostConn){try{NET.hostConn.send(m)}catch(e){}}
+}
+function netTake(item){
+ if(item.userData.claimed)return;item.userData.claimed=true;
+ const i=spawns.indexOf(item.userData.spawn);if(i>=0)netSend({t:'take',i});
+}
+function gotTake(i){
+ const s=spawns[i];if(!s||!s.item||s.item.userData.claimed)return;
+ forest.remove(s.item);items.splice(items.indexOf(s.item),1);s.item=null;s.timer=R(40,90);
+}
+function gotSpawn(i,k){const s=spawns[i];if(!s)return;if(s.item&&!s.item.userData.claimed){forest.remove(s.item);items.splice(items.indexOf(s.item),1)}spawnAt(s,k)}
+function hostGot(c,d){
+ d.id=c.peer;
+ if(d.t=='p')playerPose(c.peer,d);
+ if(d.t=='take')gotTake(d.i);
+ for(const id in NET.conns)if(id!==c.peer){try{NET.conns[id].send(d)}catch(e){}}
+}
+function clientGot(d){
+ if(d.t=='welcome'){st.time=d.time;loadFood(d.food);setNet(`In room ${NET.code}. Press Enter VR or Play.`);toast(`Joined room ${NET.code}`)}
+ if(d.t=='p'&&d.id&&d.id!==NET.myId)playerPose(d.id,d);
+ if(d.t=='take')gotTake(d.i);
+ if(d.t=='spawn')gotSpawn(d.i,d.k);
+ if(d.t=='time')st.time=d.v;
+ if(d.t=='bye')removePlayer(d.id);
+}
+function roomClosed(){
+ if(!NET.on)return;NET.on=false;for(const id in NET.players)removePlayer(id);
+ toast('The room closed. You can keep playing alone.');setNet('The room closed.');roomUI();
+}
+function roomUI(){
+ $('roompill').style.display=NET.on?'':'none';
+ $('roomtxt').textContent=NET.on?`Room ${NET.code} · ${Object.keys(NET.players).length+1} squirrel${Object.keys(NET.players).length?'s':''}`:'';
+ $('mictxt').textContent=NET.on?(NET.stream?(NET.muted?'Muted · M to talk':'Mic on · M to mute'):'Listening only'):'';
+}
+function readName(){NET.name=($('pname').value.trim()||'Squirrel').slice(0,12);try{localStorage.setItem('hoarding-name',NET.name)}catch(e){}}
+try{$('pname').value=localStorage.getItem('hoarding-name')||''}catch(e){}
+function lockRoomButtons(){$('mkroom').disabled=true;$('join').disabled=true}
+$('mkroom').onclick=async()=>{
+ if(typeof Peer=='undefined'){setNet('Could not load the room service. Check the internet connection.');return}
+ readName();lockRoomButtons();setNet('Asking for the microphone…');await startVoice();
+ const tryOpen=()=>{
+  const code=genCode();setNet('Making a room…');
+  const p=makePeer(hostId(code));NET.peer=p;
+  p.on('open',id=>{NET.on=true;NET.host=true;NET.myId=id;NET.code=code;setNet(`Your room code is ${code}. Share it, then press Enter VR or Play.`);roomUI()});
+  p.on('error',e=>{if(e.type=='unavailable-id'){p.destroy();tryOpen()}else if(!NET.on){setNet('Could not make a room ('+e.type+'). Try again.');$('mkroom').disabled=false;$('join').disabled=false}});
+  p.on('connection',c=>{
+   c.on('open',()=>{NET.conns[c.peer]=c;c.send({t:'welcome',time:st.time,food:foodState()});c.send(myPose());for(const id in NET.players)if(NET.players[id].d)c.send(Object.assign({},NET.players[id].d,{id}))});
+   c.on('data',d=>hostGot(c,d));
+   c.on('close',()=>{delete NET.conns[c.peer];removePlayer(c.peer);netSend({t:'bye',id:c.peer});roomUI()});
+  });
+ };
+ tryOpen();
+};
+$('join').onclick=async()=>{
+ const code=$('pcode').value.trim().toUpperCase();
+ if(code.length!==4){setNet('Type the 4-letter room code first.');return}
+ if(typeof Peer=='undefined'){setNet('Could not load the room service. Check the internet connection.');return}
+ readName();lockRoomButtons();setNet('Asking for the microphone…');await startVoice();setNet('Finding room '+code+'…');
+ const p=makePeer();NET.peer=p;
+ p.on('open',id=>{NET.myId=id;const c=p.connect(hostId(code),{reliable:true});
+  c.on('open',()=>{NET.on=true;NET.host=false;NET.hostConn=c;NET.code=code;roomUI();c.send(myPose())});
+  c.on('data',clientGot);c.on('close',roomClosed);});
+ p.on('error',e=>{if(!NET.on){setNet(e.type=='peer-unavailable'?'No room with that code. Check the letters.':'Could not join ('+e.type+'). Try again.');$('mkroom').disabled=false;$('join').disabled=false;try{p.destroy()}catch(x){}}});
+};
+$('pcode').addEventListener('keydown',e=>{e.stopPropagation();if(e.key=='Enter')$('join').click()});
+$('pname').addEventListener('keydown',e=>e.stopPropagation());
+function netUpdate(dt){
+ if(!NET.on)return;
+ NET.sendT-=dt;if(NET.sendT<=0){NET.sendT=1/12;netSend(myPose())}
+ if(NET.host){NET.timeT-=dt;if(NET.timeT<=0){NET.timeT=4;netSend({t:'time',v:st.time})}}
+ const now=performance.now();for(const id in NET.players)if(now-NET.players[id].seen>15000)removePlayer(id);
+ drawPlayers(dt);roomUI();
 }
 
 // ---------- LOOP ----------
@@ -526,7 +771,8 @@ renderer.setAnimationLoop(()=>{
    if(k>=1){home.remove(flyJar.it);st.hoard[flyJar.jk]++;refreshJars();save();const n=FOOD[flyJar.jk].name;flyJar=null;toast(`${n} stored!`);setTimeout(presentNext,600)}}
  }
  // respawn
- for(const s of spawns){if(!s.item){s.timer-=dt;if(s.timer<=0)spawnAt(s)}}
+ if(!NET.on||NET.host)for(const s of spawns){if(!s.item){s.timer-=dt;if(s.timer<=0){const k=spawnAt(s);if(NET.on)netSend({t:'spawn',i:spawns.indexOf(s),k})}}}
+ netUpdate(dt);
  for(const it of items){if(it.userData.sp)it.userData.sp.material.opacity=.6+.4*Math.sin(t*3+it.position.x)}
  // fireflies drift
  if(fireflies.visible){for(let i=0;i<ffN;i++){const b=ffBase[i];ffPos[i*3]=b[0]+Math.sin(t*.6+b[3])*.8;ffPos[i*3+1]=b[1]+Math.sin(t*1.1+b[3]*2)*.3;ffPos[i*3+2]=b[2]+Math.cos(t*.5+b[3])*.8}ffGeo.attributes.position.needsUpdate=true}
