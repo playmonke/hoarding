@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.4</title>
+<title>Hoarding v0.4.1</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -366,7 +366,7 @@ function hud(){
 // VR wrist HUD
 const wc=document.createElement('canvas');wc.width=256;wc.height=128;const wctx=wc.getContext('2d');const wTex=new THREE.CanvasTexture(wc);wTex.colorSpace=THREE.SRGBColorSpace;
 const wrist=new THREE.Mesh(new THREE.PlaneGeometry(.12,.06),new THREE.MeshBasicMaterial({map:wTex,transparent:true}));
-function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.fillText(walk=='monke'?'Monke walk':'Stick walk',150,38);if(NET.on)wctx.fillText('Room '+NET.code+' · '+(Object.keys(NET.players).length+1)+(NET.stream?(NET.muted?' · muted':' · mic'):''),130,72);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
+function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.font='bold 17px sans-serif';wctx.fillText(walk=='monke'?'Monke walk':'Stick walk',14,124);if(NET.on)wctx.fillText(NET.code+' · '+(Object.keys(NET.players).length+1)+' here'+(NET.stream?(NET.muted?' · muted':' · mic on'):''),118,124);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
 
 // ---------- CONTROLS ----------
 const keys={};let yaw=0,pitch=0,locked=false;
@@ -443,7 +443,7 @@ renderer.xr.addEventListener('sessionend',()=>{camera.position.set(0,1,0);$('sta
 const tmpV=new THREE.Vector3(),headPos=new THREE.Vector3();
 const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0;
 function pointAt(h){
- h.ctrl.getWorldPosition(tmpV);h.ctrl.getWorldQuaternion(rq);rd.set(0,0,-1).applyQuaternion(rq);xrRay.set(tmpV,rd);xrRay.far=6;
+ h.ctrl.getWorldPosition(tmpV);h.ctrl.getWorldQuaternion(rq);rd.set(0,0,-1).applyQuaternion(rq);xrRay.set(tmpV,rd);xrRay.far=6;xrRay.camera=camera;
  const pool=st.where=='forest'?items:Object.values(jars).map(j=>j.g);
  const hits=xrRay.intersectObjects(pool,true);if(!hits.length)return null;
  let o=hits[0].object;while(o&&!pool.includes(o))o=o.parent;return o;
@@ -749,7 +749,9 @@ function netUpdate(dt){
 const clock=new THREE.Clock();let started=false;
 spawns.forEach(s=>{if(Math.random()<.75)spawnAt(s)});
 rig.position.set(...st.fpos);
-renderer.setAnimationLoop(()=>{
+let loopErr=0;
+renderer.setAnimationLoop(()=>{try{frame()}catch(e){if(loopErr++<5)console.error(e)}try{renderer.render(scene,camera)}catch(e){}});
+function frame(){
  const dt=Math.min(.05,clock.getDelta());const t=clock.elapsedTime;
  st.time=(st.time+dt/480)%1; // a full day = 8 minutes
  if(renderer.xr.isPresenting)xrUpdate(dt);
@@ -782,8 +784,7 @@ renderer.setAnimationLoop(()=>{
  daylight();
  if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
  hud();
- renderer.render(scene,camera);
-});
+}
 $('load').textContent='The forest is ready.';$('play').disabled=false;
 }
 </script>
