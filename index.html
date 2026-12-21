@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoarding v0.1</title>
+<meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
+<style>
+:root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#1E140C;color:var(--ink);font:15px/1.4 "Nunito",system-ui,sans-serif;overflow:hidden}
+canvas{display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<style>
+#hud{position:fixed;inset:0;pointer-events:none}
+#top{position:absolute;left:16px;top:16px;display:flex;gap:10px;flex-wrap:wrap}
+.pill{background:var(--card);border-radius:14px;padding:8px 12px;backdrop-filter:blur(6px)}
+#cheeks{display:flex;gap:3px;margin-top:4px}
+#cheeks i{width:12px;height:12px;border-radius:50%;background:rgba(246,235,214,.18);display:block}
+#cheeks i.on{background:var(--acc)}
+#stam{width:140px;height:10px;border-radius:6px;background:rgba(246,235,214,.18);margin-top:6px;overflow:hidden}
+#stam b{display:block;height:100%;background:#9CB45A;width:100%}
+#cross{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;border:2px solid rgba(246,235,214,.8)}
+#tip{position:absolute;left:50%;top:calc(50% + 22px);transform:translateX(-50%);background:var(--card);padding:6px 12px;border-radius:12px;white-space:nowrap;display:none}
+#toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:var(--card);padding:10px 16px;border-radius:14px;opacity:0;transition:opacity .3s}
+#keys{position:absolute;right:16px;bottom:16px;max-width:300px;font-size:13px}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,rgba(232,168,72,.35),rgba(20,12,6,.92));pointer-events:auto}
+#start .box{max-width:460px;text-align:center;padding:24px}
+#start h1{font-family:Fraunces,serif;font-size:52px;line-height:1.05;margin:0 0 8px}
+#start p{margin:6px 0}
+button{font:inherit;font-weight:800;border:0;border-radius:14px;padding:12px 22px;min-height:44px;background:var(--acc);color:#2A1A0E;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#load{font-size:13px;opacity:.8}
+#vrslot{margin-top:12px}
+</style>
+<div id="hud">
+ <div id="top">
+  <div class="pill"><div id="where">The forest</div><div id="clock" style="font-size:13px;opacity:.85"></div></div>
+  <div class="pill"><div>Cheeks <span id="cn">0</span>/10</div><div id="cheeks"></div></div>
+  <div class="pill"><div>Stamina</div><div id="stam"><b></b></div></div>
+  <div class="pill" id="stashpill"><div>Hoard <span id="hoard">0</span></div></div>
+ </div>
+ <div id="cross"></div>
+ <div id="tip"></div>
+ <div id="toast"></div>
+ <div id="keys" class="pill">WASD move · Shift run · Mouse look · Click grab or sort · B burrow / leave home · E eat at home</div>
+</div>
+<div id="start">
+ <div class="box">
+  <h1>Hoarding</h1>
+  <p>Forage the autumn woods. Stuff your cheeks. Take it home and sort your hoard.</p>
+  <p id="load">Loading the forest…</p>
+  <p><button id="play" disabled>Play on this computer</button></p>
+  <div id="vrslot"></div>
+  <p style="font-size:13px;opacity:.75">In VR: left stick moves, right stick turns, grip grabs, bring food to your mouth to stuff your cheeks. Y goes home or back out, A eats at home.</p>
+ </div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+{
+const $=id=>document.getElementById(id);
+const R=(a,b)=>a+Math.random()*(b-a);
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646};
+const RS=(a,b)=>a+rnd()*(b-a);
+
+// ---------- renderer / scene ----------
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.xr.enabled=true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,0.05,400);
+const rig=new THREE.Group();rig.add(camera);scene.add(rig);
+camera.position.y=1.0;
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+const hemi=new THREE.HemisphereLight(0xFFE7B8,0x5A4A2A,1.1);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xFFD89A,1.6);sun.position.set(-30,40,-60);scene.add(sun);
+scene.fog=new THREE.Fog(0xF0D5A6,12,95);
+scene.background=new THREE.Color(0xF4DFB2);
+
+const mat=(c,o={})=>new THREE.MeshLambertMaterial({color:c,flatShading:o.flat??true,...o});
+const C={olive:0x4E5228,moss:0x6E6A32,ochre:0xA8743A,rust:0x9E4E26,trunk:0x5A3A24,trunkL:0x7E5232,grassA:0x6E6A32,grassB:0xA88C42,path:0xDDB886};
+
+// ---------- FOREST ----------
+const forest=new THREE.Group();scene.add(forest);
+// ground with vertex colours
+{
+ const g=new THREE.PlaneGeometry(220,220,110,110);g.rotateX(-Math.PI/2);
+ const pos=g.attributes.position,col=[];const c1=new THREE.Color(0x5E6230),c2=new THREE.Color(0x8E8238),cp=new THREE.Color(C.path),tmp=new THREE.Color();
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),z=pos.getZ(i);
+  const h=Math.sin(x*0.08)*0.6+Math.cos(z*0.07)*0.6+Math.sin((x+z)*0.21)*0.15;pos.setY(i,h*(Math.min(1,Math.hypot(x,z)/14)));
+  const px=Math.sin(z*0.06)*6; const onPath=Math.abs(x-px)<1.6&&z<40&&z>-80;
+  tmp.copy(c1).lerp(c2,0.5+0.5*Math.sin(x*0.3+z*0.17)*Math.cos(z*0.23));
+  if(onPath) tmp.lerp(cp,0.85);
+  col.push(tmp.r,tmp.g,tmp.b);
+ }
+ g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
+ const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true}));forest.add(m);
+ forest.userData.ground=m;
+}
+const groundY=(x,z)=>{const h=Math.sin(x*0.08)*0.6+Math.cos(z*0.07)*0.6+Math.sin((x+z)*0.21)*0.15;return h*Math.min(1,Math.hypot(x,z)/14)};
+// trees: twisted trunks (stacked cylinders) + foliage clusters
+const trunkGeo=new THREE.CylinderGeometry(1,1,1,7,1);trunkGeo.translate(0,0.5,0);
+const blobGeo=new THREE.IcosahedronGeometry(1,0);
+const trunkMats=[mat(C.trunk),mat(C.trunkL)];
+const trunkInst=new THREE.InstancedMesh(trunkGeo,mat(0xffffff),4000);
+const leafInst=new THREE.InstancedMesh(blobGeo,mat(0xffffff),4000);
+let ti=0,li=0;const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),S=new THREE.Vector3(),P=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
+const tc=new THREE.Color(),leafCols=[C.olive,C.moss,C.ochre,C.rust,0x7A6634,0x3E4420];
+const treeSpots=[];
+function seg(a,b,r0,r1,color){
+ const d=new THREE.Vector3().subVectors(b,a);const L=d.length();
+ Q.setFromUnitVectors(UP,d.clone().normalize());S.set((r0+r1)/2,L,(r0+r1)/2);M.compose(a,Q,S);
+ trunkInst.setMatrixAt(ti,M);trunkInst.setColorAt(ti,tc.set(color));ti++;
+}
+function tree(x,z,h,r){
+ const y0=groundY(x,z);let p=new THREE.Vector3(x,y0-0.3,z);const n=6;let dir=new THREE.Vector3(RS(-.25,.25),1,RS(-.25,.25)).normalize();
+ const tips=[];
+ for(let i=0;i<n;i++){
+  const t=i/n;dir.add(new THREE.Vector3(RS(-.22,.22),0,RS(-.22,.22))).normalize();
+  const q=p.clone().addScaledVector(dir,h/n);
+  seg(p,q,r*(1-t*.6)*(i==0?1.5:1),r*(1-(t+1/n)*.6),i%2?C.trunk:0x4E3220);
+  if(i>=3){const bd=new THREE.Vector3(RS(-1,1),RS(.4,.9),RS(-1,1)).normalize();const bq=q.clone().addScaledVector(bd,h*RS(.22,.34));seg(q,bq,r*.32,r*.16,C.trunk);tips.push(bq)}
+  p=q;
+ }
+ tips.push(p);
+ for(const t of tips){
+  for(let k=0;k<7;k++){
+   const s=RS(1.4,2.8)*(h/16);P.set(t.x+RS(-2.2,2.2)*(h/16),t.y+RS(-1,1.6)*(h/16),t.z+RS(-2.2,2.2)*(h/16));
+   Q.setFromEuler(new THREE.Euler(rnd()*3,rnd()*3,rnd()*3));S.set(s,s*.8,s);M.compose(P,Q,S);
+   leafInst.setMatrixAt(li,M);leafInst.setColorAt(li,tc.set(leafCols[Math.floor(rnd()*leafCols.length)]));li++;
+  }
+ }
+ treeSpots.push({x,z,r});
+}
+for(let i=0;i<75;i++){
+ let x=RS(-100,100),z=RS(-100,100);const px=Math.sin(z*0.06)*6;
+ if(Math.abs(x-px)<5&&z<45&&z>-85)x+=x>px?8:-8;
+ if(Math.hypot(x,z)<6)continue;
+ const d=Math.hypot(x,z);tree(x,z,RS(12,22)*(d>60?1.2:1),RS(.45,.8));
+}
+trunkInst.count=ti;leafInst.count=li;trunkInst.instanceMatrix.needsUpdate=true;leafInst.instanceMatrix.needsUpdate=true;
+forest.add(trunkInst,leafInst);
+// grass tufts
+{
+ const g=new THREE.ConeGeometry(0.06,0.5,3);g.translate(0,0.25,0);
+ const inst=new THREE.InstancedMesh(g,mat(0xffffff),6000);let n=0;
+ for(let i=0;i<2000;i++){
+  const cx=RS(-70,70),cz=RS(-70,70);const px=Math.sin(cz*0.06)*6;if(Math.abs(cx-px)<1.8&&cz<40&&cz>-80)continue;
+  const col=rnd()<.5?C.grassA:C.grassB;
+  for(let k=0;k<3;k++){P.set(cx+RS(-.15,.15),groundY(cx,cz),cz+RS(-.15,.15));Q.setFromEuler(new THREE.Euler(RS(-.35,.35),rnd()*6,RS(-.35,.35)));const s=RS(.7,1.4);S.set(s,s,s);M.compose(P,Q,S);inst.setMatrixAt(n,M);inst.setColorAt(n,tc.set(col));n++}
+ }
+ inst.count=n;forest.add(inst);
+}
+// mossy rocks
+for(let i=0;i<40;i++){
+ const x=RS(-60,60),z=RS(-60,60);const s=RS(.3,1.1);
+ const r=new THREE.Mesh(new THREE.DodecahedronGeometry(s,0),mat(0xA4927E));r.position.set(x,groundY(x,z)+s*.3,z);r.scale.y=.6;r.rotation.y=rnd()*6;forest.add(r);
+ const m=new THREE.Mesh(new THREE.SphereGeometry(s*.8,6,4,0,Math.PI*2,0,Math.PI/3),mat(0x6E7032));m.position.copy(r.position).y+=s*.18;forest.add(m);
+}
+// decorative fly agarics (not food)
+for(let i=0;i<30;i++){
+ const x=RS(-50,50),z=RS(-50,50);const g=new THREE.Group();
+ const st=new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,.22,6),mat(0xF1DFC4));st.position.y=.11;
+ const cap=new THREE.Mesh(new THREE.SphereGeometry(.14,8,6,0,Math.PI*2,0,Math.PI/2),mat(0xB8402A));cap.position.y=.2;cap.scale.y=.7;
+ g.add(st,cap);g.position.set(x,groundY(x,z),z);forest.add(g);
+}
+// sunbeams
+const beams=[];
+for(let i=0;i<7;i++){
+ const g=new THREE.ConeGeometry(RS(1.5,3),40,8,1,true);
+ const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xFFF1C8,transparent:true,opacity:.08,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));
+ m.position.set(RS(-30,30),16,RS(-50,10));m.rotation.z=.45;m.rotation.x=-.25;forest.add(m);beams.push(m);
+}
+// fireflies
+const ffN=260,ffGeo=new THREE.BufferGeometry(),ffPos=new Float32Array(ffN*3),ffBase=[];
+for(let i=0;i<ffN;i++){
+ const cl=Math.floor(i/26);const cx=Math.sin(cl*2.4)*25,cz=Math.cos(cl*1.7)*30;
+ ffBase.push([cx+RS(-6,6),RS(.4,2.6),cz+RS(-6,6),rnd()*6]);
+}
+ffGeo.setAttribute('position',new THREE.BufferAttribute(ffPos,3));
+const dotTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,240,170,1)');g.addColorStop(.25,'rgba(255,205,80,.7)');g.addColorStop(1,'rgba(255,170,40,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+const fireflies=new THREE.Points(ffGeo,new THREE.PointsMaterial({map:dotTex,size:.35,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,color:0xFFE08A}));
+forest.add(fireflies);
+// falling leaves
+const lfN=160,lf=new THREE.InstancedMesh(new THREE.PlaneGeometry(.18,.09),new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide}),lfN);
+const lfS=[];for(let i=0;i<lfN;i++){lfS.push({x:RS(-30,30),y:RS(0,18),z:RS(-30,30),r:rnd()*6,v:RS(.4,.9)});lf.setColorAt(i,tc.set([C.rust,C.ochre,0xB5602E,0xC9A040][i%4]))}
+forest.add(lf);
+
+// ---------- FOOD ----------
+const FOOD={
+ acorn:{name:'Acorn',rar:'Common',w:40,keep:true},
+ hazel:{name:'Hazelnut',rar:'Common',w:24,keep:true},
+ pine:{name:'Pinecone',rar:'Common',w:22,keep:true},
+ berry:{name:'Blackberries',rar:'Common',w:18,keep:false},
+ button:{name:'Button mushroom',rar:'Common',w:14,keep:false},
+ puff:{name:'Puffball',rar:'Common',w:10,keep:false},
+ walnut:{name:'Walnut',rar:'Uncommon',w:10,keep:true},
+ chestnut:{name:'Chestnut',rar:'Uncommon',w:8,keep:true},
+ chanterelle:{name:'Chanterelle',rar:'Uncommon',w:7,keep:true},
+ oyster:{name:'Oyster mushroom',rar:'Uncommon',w:6,keep:true},
+ porcini:{name:'Porcini',rar:'Rare',w:3,keep:true},
+ morel:{name:'Morel',rar:'Very rare',w:0.8,keep:true},
+};
+const KEYS=Object.keys(FOOD);
+function foodMesh(k){
+ const g=new THREE.Group();const add=(geo,c,y=0,sx=1,sy=1,sz=1)=>{const m=new THREE.Mesh(geo,mat(c));m.position.y=y;m.scale.set(sx,sy,sz);g.add(m);return m};
+ const sp=(r,w=10,h=8)=>new THREE.SphereGeometry(r,w,h);
+ if(k=='acorn'){add(sp(.06),0xA8743F,.06,1,1.25,1);add(new THREE.SphereGeometry(.062,10,6,0,Math.PI*2,0,Math.PI/2),0x5E3E22,.085);add(new THREE.CylinderGeometry(.006,.008,.03),0x5E3E22,.15)}
+ if(k=='hazel'){add(sp(.055),0x9A6236,.055);add(new THREE.SphereGeometry(.057,10,6,0,Math.PI*2,0,Math.PI/3),0xD8B07A,.06)}
+ if(k=='walnut'){add(sp(.07,8,6),0xC49A62,.07)}
+ if(k=='chestnut'){add(sp(.065),0x6E3420,.06,1,.85,1);add(new THREE.CylinderGeometry(.05,.05,.01,10),0xD8B88A,.015)}
+ if(k=='pine'){for(let i=0;i<5;i++)add(new THREE.ConeGeometry(.06-i*.008,.05,8),0x7A4E2E,.03+i*.035)}
+ if(k=='berry'){for(let i=0;i<7;i++){const m=add(sp(.025,6,5),0x3A2236,.04);m.position.set(R(-.03,.03),R(.02,.07),R(-.03,.03))}}
+ const mush=(cap,stem,cr,ch,sh,shape='dome')=>{add(new THREE.CylinderGeometry(sh*.25,sh*.32,sh,8),stem,sh/2);const c=add(new THREE.SphereGeometry(cr,10,6,0,Math.PI*2,0,shape=='funnel'?Math.PI/2.2:Math.PI/2),cap,sh);c.scale.y=ch;if(shape=='funnel')c.rotation.x=Math.PI}
+ if(k=='button')mush(0xEFE4D0,0xF4ECDD,.06,.8,.06);
+ if(k=='puff')add(sp(.08),0xF1EAD8,.07,1,.85,1);
+ if(k=='chanterelle')mush(0xE8A43A,0xE8B24A,.07,.5,.09,'funnel');
+ if(k=='oyster'){const c=add(new THREE.SphereGeometry(.09,10,6,0,Math.PI,0,Math.PI/2),0xC9BCA8,.04);c.scale.y=.35;c.rotation.z=.2}
+ if(k=='porcini')mush(0x7A4A26,0xE8D8B8,.1,.7,.12);
+ if(k=='morel'){add(new THREE.CylinderGeometry(.03,.035,.07,8),0xEFE4D0,.035);const c=add(new THREE.ConeGeometry(.055,.16,8,4),0x8A6A42,.14);c.material=new THREE.MeshLambertMaterial({color:0x8A6A42,flatShading:true})}
+ g.userData.kind=k;return g;
+}
+const items=[];
+function pickKind(){let t=0;for(const k of KEYS)t+=FOOD[k].w;let r=Math.random()*t;for(const k of KEYS){r-=FOOD[k].w;if(r<=0)return k}return 'acorn'}
+const spawns=[];
+for(let i=0;i<140;i++){
+ const t=treeSpots[Math.floor(Math.random()*treeSpots.length)];
+ const near=Math.random()<.7;
+ const x=near?t.x+R(-3,3):R(-45,45),z=near?t.z+R(-3,3):R(-60,40);
+ if(Math.hypot(x,z)>90)continue;
+ spawns.push({x,z,item:null,timer:R(0,4)});
+}
+const sparkle=new THREE.SpriteMaterial({map:dotTex,color:0xFFE6A0,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+function spawnAt(s){
+ const k=pickKind();const m=foodMesh(k);m.position.set(s.x,groundY(s.x,s.z),s.z);m.rotation.y=Math.random()*6;m.scale.setScalar(1.25);
+ if(FOOD[k].rar!='Common'){const sp=new THREE.Sprite(sparkle);sp.scale.setScalar(FOOD[k].rar=='Very rare'?.7:.4);sp.position.y=.12;m.add(sp);m.userData.sp=sp}
+ forest.add(m);s.item=m;m.userData.spawn=s;items.push(m);
+}
+
+// ---------- HOME (inside the tree) ----------
+const home=new THREE.Group();home.position.set(0,0,-1000);scene.add(home);home.visible=false;
+const homeLights=[];
+{
+ const wallMat=new THREE.MeshLambertMaterial({color:0xC88A50,side:THREE.BackSide});
+ const wall=new THREE.Mesh(new THREE.CylinderGeometry(4.2,4.2,3.2,32,1,true),wallMat);wall.position.y=1.6;home.add(wall);
+ const dome=new THREE.Mesh(new THREE.SphereGeometry(4.2,32,12,0,Math.PI*2,0,Math.PI/2),wallMat);dome.position.y=3.2;dome.scale.y=.55;home.add(dome);
+ // wood rings on walls
+ for(let i=0;i<6;i++){const r=new THREE.Mesh(new THREE.TorusGeometry(4.18,.012,4,48),mat(0xA06A3C));r.rotation.x=Math.PI/2;r.position.y=.4+i*.5;home.add(r)}
+ const floor=new THREE.Mesh(new THREE.CircleGeometry(4.2,32),mat(0x9A6A3E));floor.rotation.x=-Math.PI/2;home.add(floor);
+ // braided rug: rings
+ const rugCols=[0xA8603A,0xC2A060,0x7E8448];
+ for(let i=0;i<9;i++){const ro=1.5-i*.16;const r=new THREE.Mesh(new THREE.RingGeometry(Math.max(0,ro-.16),ro,40),mat(rugCols[i%3]));r.rotation.x=-Math.PI/2;r.position.y=.005+i*.0005;home.add(r)}
+ // round window
+ const win=new THREE.Mesh(new THREE.CircleGeometry(.6,32),new THREE.MeshBasicMaterial({color:0xF6E2B0}));win.position.set(0,2.2,-4.15);home.add(win);home.userData.win=win;
+ const frame=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,32),mat(0x6A4026));frame.position.copy(win.position);home.add(frame);
+ const bar1=new THREE.Mesh(new THREE.BoxGeometry(1.2,.05,.03),mat(0x6A4026));bar1.position.copy(win.position).z+=.02;home.add(bar1);
+ const bar2=bar1.clone();bar2.rotation.z=Math.PI/2;home.add(bar2);
+ // mushroom lamp
+ const lamp=new THREE.Group();const st=new THREE.Mesh(new THREE.CylinderGeometry(.05,.07,.3,8),mat(0xF3E4CC));st.position.y=.15;
+ const cap=new THREE.Mesh(new THREE.SphereGeometry(.22,14,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshBasicMaterial({color:0xFFD27A}));cap.position.y=.3;cap.scale.y=.6;
+ lamp.add(st,cap);lamp.position.set(-1.8,0,-1.2);home.add(lamp);
+ const ll=new THREE.PointLight(0xFFC65A,1.2,7,1.6);ll.position.set(-1.8,.6,-1.2);home.add(ll);homeLights.push(ll);
+ // string lights
+ for(let i=0;i<14;i++){const a=-Math.PI*.95+i*(Math.PI*.9/13);const b=new THREE.Mesh(new THREE.SphereGeometry(.035,6,5),new THREE.MeshBasicMaterial({color:0xFFE29A}));b.position.set(Math.sin(a)*3.9,2.9+Math.sin(i*1.3)*.08,Math.cos(a)*3.9);home.add(b)}
+ const sl=new THREE.PointLight(0xFFD08A,.8,9,1.4);sl.position.set(0,2.8,-1);home.add(sl);homeLights.push(sl);
+ const amb=new THREE.HemisphereLight(0xFFE2B0,0x6A4224,.55);home.add(amb);homeLights.push(amb);
+ // hanging herbs
+ for(let i=0;i<3;i++){const hb=new THREE.Mesh(new THREE.ConeGeometry(.09,.35,6),mat([0x6E7E4A,0x8A9A5E,0x5A6A3E][i]));hb.position.set(2.2+i*.3,2.2,-3.2);home.add(hb)}
+}
+// shelves + jars (one jar per food kind)
+const jars={};const lidCols=[0xA8603A,0xC2A060,0x7E8448,0xB84A3A,0xD9B45A];
+function labelTex(text){const c=document.createElement('canvas');c.width=256;c.height=96;const x=c.getContext('2d');x.fillStyle='#E9D3A6';x.fillRect(0,0,256,96);x.strokeStyle='#4A2E1E';x.lineWidth=6;x.strokeRect(3,3,250,90);x.fillStyle='#3A2414';x.font='bold 30px Nunito,sans-serif';x.textAlign='center';x.fillText(text,128,58);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t}
+{
+ const sorted=KEYS.filter(k=>k!='morel');
+ const shelfR=4.0;
+ [1.1,1.75].forEach((y,row)=>{
+  const sh=new THREE.Mesh(new THREE.RingGeometry(3.45,4.15,40,1,Math.PI*.12,Math.PI*.76),new THREE.MeshLambertMaterial({color:0xB87A44,side:THREE.DoubleSide}));sh.rotation.x=-Math.PI/2;sh.position.y=y;home.add(sh);
+  const lip=new THREE.Mesh(new THREE.CylinderGeometry(3.45,3.45,.05,40,1,true,Math.PI*.62,Math.PI*.76),new THREE.MeshLambertMaterial({color:0x9A6236,side:THREE.DoubleSide}));lip.position.y=y-.025;home.add(lip);
+ });
+ sorted.forEach((k,i)=>{
+  const row=i<6?0:1,idx=i%6;const a=Math.PI*.68+idx*(Math.PI*.64/5);
+  const jx=Math.sin(a)*3.75,jz=Math.cos(a)*3.75,jy=row?1.78:1.13;
+  const g=new THREE.Group();g.position.set(jx,jy,jz);g.lookAt(0,jy,0);
+  const glass=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.4,16),new THREE.MeshLambertMaterial({color:0xF4ECD8,transparent:true,opacity:.35}));glass.position.y=.2;g.add(glass);
+  const lid=new THREE.Mesh(new THREE.SphereGeometry(.2,14,6,0,Math.PI*2,0,Math.PI/2.4),mat(lidCols[i%5]));lid.position.y=.38;lid.scale.y=.45;g.add(lid);
+  const fill=foodMesh(k);fill.position.y=.02;fill.scale.setScalar(1.6);fill.visible=false;g.add(fill);
+  const lab=new THREE.Mesh(new THREE.PlaneGeometry(.3,.11),new THREE.MeshBasicMaterial({map:labelTex(FOOD[k].name+' 0')}));lab.position.set(0,.18,.175);g.add(lab);
+  home.add(g);jars[k]={g,lab,fill,n:0,name:FOOD[k].name,glass};
+ });
+ // morel dome
+ const g=new THREE.Group();g.position.set(0,1.82,-3.75);
+ const dome=new THREE.Mesh(new THREE.SphereGeometry(.2,16,10,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:0xF4ECD8,transparent:true,opacity:.25}));dome.scale.y=1.4;g.add(dome);
+ const base=new THREE.Mesh(new THREE.CylinderGeometry(.22,.22,.03,16),mat(0x7A5232));g.add(base);
+ const mm=foodMesh('morel');mm.scale.setScalar(1.6);mm.visible=false;g.add(mm);
+ const lab=new THREE.Mesh(new THREE.PlaneGeometry(.3,.11),new THREE.MeshBasicMaterial({map:labelTex('Morel 0')}));lab.position.set(0,-.08,.23);g.add(lab);
+ home.add(g);jars.morel={g,lab,fill:mm,n:0,name:'Morel',glass:dome};
+}
+// unpack basket
+const basket=new THREE.Group();
+{const b=new THREE.Mesh(new THREE.CylinderGeometry(.35,.26,.25,14,1,true),new THREE.MeshLambertMaterial({color:0xB88A52,side:THREE.DoubleSide}));b.position.y=.125;basket.add(b);
+ const bt=new THREE.Mesh(new THREE.CircleGeometry(.26,14),mat(0x8A5E30));bt.rotation.x=-Math.PI/2;bt.position.y=.01;basket.add(bt);
+ basket.position.set(.9,0,-1.4);home.add(basket)}
+let basketItems=[];
+
+// ---------- STATE ----------
+const st={cheeks:[],stamina:100,hoard:{},time:0.30,where:'forest',fpos:[0,0,8],fyaw:0};
+KEYS.forEach(k=>st.hoard[k]=0);
+try{const s=JSON.parse(localStorage.getItem('hoarding-v01')||'null');if(s){Object.assign(st.hoard,s.hoard||{});st.time=s.time??st.time}}catch(e){}
+const save=()=>{try{localStorage.setItem('hoarding-v01',JSON.stringify({hoard:st.hoard,time:st.time}))}catch(e){}};
+window.claude?.hot?.snapshot?.(()=>({hoard:st.hoard,cheeks:st.cheeks,stamina:st.stamina,time:st.time}));
+const hd=window.claude?.hot?.data;if(hd&&hd.hoard){Object.assign(st.hoard,hd.hoard);st.cheeks=hd.cheeks||[];st.stamina=hd.stamina??100;st.time=hd.time??st.time}
+function refreshJars(){for(const k in jars){const j=jars[k];j.n=st.hoard[k]||0;j.fill.visible=j.n>0;j.lab.material.map.dispose();j.lab.material.map=labelTex(j.name+' '+j.n);j.lab.material.needsUpdate=true}}
+refreshJars();
+
+// ---------- HUD ----------
+const cheeksEl=$('cheeks');cheeksEl.innerHTML=Array.from({length:10},()=>'<i></i>').join('');
+let toastT=0;function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;toastT=2.6}
+function hud(){
+ $('cn').textContent=st.cheeks.length;[...cheeksEl.children].forEach((e,i)=>e.className=i<st.cheeks.length?'on':'');
+ const b=$('stam').firstElementChild;b.style.width=st.stamina+'%';b.style.background=st.stamina<20?'#C9603A':'#9CB45A';
+ $('hoard').textContent=Object.values(st.hoard).reduce((a,b)=>a+b,0)+(basketItems.length?` (+${basketItems.length} to sort)`:'');
+ $('where').textContent=st.where=='forest'?'The forest':'Your tree home';
+ const h=(st.time*24)%24;$('clock').textContent=(h<5||h>=20?'Night':h<8?'Morning':h<17?'Day':'Evening')+' · '+String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor((h%1)*60)).padStart(2,'0');
+ vrHud();
+}
+// VR wrist HUD
+const wc=document.createElement('canvas');wc.width=256;wc.height=128;const wctx=wc.getContext('2d');const wTex=new THREE.CanvasTexture(wc);wTex.colorSpace=THREE.SRGBColorSpace;
+const wrist=new THREE.Mesh(new THREE.PlaneGeometry(.12,.06),new THREE.MeshBasicMaterial({map:wTex,transparent:true}));
+function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
+
+// ---------- CONTROLS ----------
+const keys={};let yaw=0,pitch=0,locked=false;
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code=='KeyB')toggleHome();if(e.code=='KeyE')eat()});
+addEventListener('keyup',e=>keys[e.code]=false);
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;$('start').style.display=locked||renderer.xr.isPresenting?'none':'flex';$('play').textContent='Keep playing'});
+addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.0022;pitch=Math.max(-1.3,Math.min(1.3,pitch-e.movementY*.0022))});
+$('play').onclick=()=>{try{renderer.domElement.requestPointerLock()}catch(e){}};
+renderer.domElement.addEventListener('mousedown',()=>{if(!locked){try{renderer.domElement.requestPointerLock()}catch(e){}return}clickAct()});
+const ray=new THREE.Raycaster();ray.far=3.2;
+function lookTarget(){
+ ray.setFromCamera({x:0,y:0},camera);
+ if(st.where=='forest'){const hits=ray.intersectObjects(items,true);if(hits.length){let o=hits[0].object;while(o&&!o.userData.kind)o=o.parent;return o}}
+ else{
+  const objs=[...basketItems,...Object.values(jars).map(j=>j.g)];const hits=ray.intersectObjects(objs,true);
+  if(hits.length){let o=hits[0].object;while(o&&!(o.userData.kind&&basketItems.includes(o))&&!Object.values(jars).some(j=>j.g===o))o=o.parent;return o}
+ }
+ return null;
+}
+let held=null;// desktop: picked basket item to sort
+function stuff(item){
+ if(st.cheeks.length>=10){toast('Your cheeks are full. Press B to go home.');return false}
+ st.cheeks.push(item.userData.kind);const s=item.userData.spawn;forest.remove(item);items.splice(items.indexOf(item),1);s.item=null;s.timer=R(40,90);
+ const f=FOOD[item.userData.kind];toast(`Nom! ${f.name} (${f.rar})`+(st.cheeks.length>=10?' · Cheeks full!':''));return true;
+}
+function clickAct(){
+ const t=lookTarget();if(!t)return;
+ if(st.where=='forest'){stuff(t);return}
+ if(basketItems.includes(t)){held=t;toast(`Holding ${FOOD[t.userData.kind].name}. Click its jar.`);return}
+ const jk=Object.keys(jars).find(k=>jars[k].g===t);
+ if(jk&&held){sortInto(held,jk)}
+}
+function sortInto(it,jk){
+ if(it.userData.kind!==jk){toast(`That goes in the ${FOOD[it.userData.kind].name} jar.`);return}
+ st.hoard[jk]++;home.remove(it);basketItems.splice(basketItems.indexOf(it),1);held=null;refreshJars();save();
+ toast(`${FOOD[jk].name} stored · ${st.hoard[jk]} in the jar`);
+}
+function eat(){
+ if(st.where!='home'){toast('Eat from your hoard at home.');return}
+ const k=KEYS.slice().sort((a,b)=>(FOOD[a].rar=='Common'?0:1)-(FOOD[b].rar=='Common'?0:1)).find(k=>st.hoard[k]>0);
+ if(!k){toast('Your jars are empty. Go forage!');return}
+ st.hoard[k]--;st.stamina=Math.min(100,st.stamina+25);refreshJars();save();toast(`Ate a ${FOOD[k].name.toLowerCase()} · stamina +25`);
+}
+function toggleHome(){
+ if(st.where=='forest'){
+  st.fpos=[rig.position.x,rig.position.y,rig.position.z];st.fyaw=yaw;st.where='home';forest.visible=false;home.visible=true;
+  rig.position.set(0,0,-998.6);yaw=0;scene.fog.far=1e5;scene.fog.near=1e5;
+  // unpack cheeks into basket
+  st.cheeks.forEach((k,i)=>{const m=foodMesh(k);m.scale.setScalar(1.3);m.position.set(basket.position.x+R(-.18,.18),.22+i*.02,basket.position.z+R(-.18,.18));home.add(m);basketItems.push(m)});
+  if(st.cheeks.length)toast(`Unpacked ${st.cheeks.length} into your basket. Sort them into the jars!`);else toast('Welcome home.');
+  st.cheeks=[];
+ }else{
+  st.where='forest';home.visible=false;forest.visible=true;rig.position.set(...st.fpos);yaw=st.fyaw;toast('Back where you left off.');
+ }
+}
+// XR controllers
+const hands=[];
+for(let i=0;i<2;i++){
+ const grip=renderer.xr.getControllerGrip(i);rig.add(grip);
+ const paw=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),mat(0x8A6248));paw.scale.set(1,.8,1.2);grip.add(paw);
+ const h={grip,holding:null,index:i,prevGrip:false};hands.push(h);
+ grip.addEventListener('connected',e=>{h.hand=e.data.handedness;h.gamepad=e.data.gamepad;if(h.hand=='left'){grip.add(wrist);wrist.position.set(0,.05,.05);wrist.rotation.x=-1.0}});
+}
+const vb=VRButton.createButton(renderer);vb.style.position='static';vb.style.margin='0 auto';$('vrslot').appendChild(vb);
+renderer.xr.addEventListener('sessionstart',()=>{$('start').style.display='none';camera.position.set(0,0,0)});
+renderer.xr.addEventListener('sessionend',()=>{camera.position.set(0,1,0);$('start').style.display='flex'});
+const tmpV=new THREE.Vector3(),headPos=new THREE.Vector3();
+function xrUpdate(dt){
+ camera.getWorldPosition(headPos);
+ let moveX=0,moveY=0,turn=0;
+ for(const h of hands){
+  const gp=h.gamepad;if(!gp)continue;const ax=gp.axes;const sx=ax[2]??0,sy=ax[3]??0;
+  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed}
+  else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA)eat();h.prevA=gp.buttons[4]?.pressed}
+  const g=gp.buttons[1]?.pressed||gp.buttons[0]?.pressed;
+  h.grip.getWorldPosition(tmpV);
+  if(g&&!h.prevGrip&&!h.holding){
+   const pool=st.where=='forest'?items:basketItems;let best=null,bd=.22;
+   for(const it of pool){const d=it.getWorldPosition(new THREE.Vector3()).distanceTo(tmpV);if(d<bd){bd=d;best=it}}
+   if(best){h.holding=best;h.grip.attach(best)}
+  }
+  if(h.holding){
+   if(tmpV.distanceTo(headPos)<.22&&st.where=='forest'){const it=h.holding;h.holding=null;scene.attach(it);forest.attach(it);if(!stuff(it)){}}
+   else if(!g){
+    const it=h.holding;h.holding=null;
+    if(st.where=='home'){let jk=null;for(const k in jars){const p=jars[k].g.getWorldPosition(new THREE.Vector3());if(p.distanceTo(tmpV)<.35)jk=k}
+     home.attach(it);if(jk&&jk===it.userData.kind){sortInto(it,jk)}else{it.position.set(basket.position.x+R(-.15,.15),.22,basket.position.z+R(-.15,.15));if(jk)toast(`That goes in the ${FOOD[it.userData.kind].name} jar.`)}}
+    else{forest.attach(it);it.position.y=groundY(it.position.x,it.position.z)}
+   }
+  }
+  h.prevGrip=g;
+ }
+ // smooth turn
+ if(Math.abs(turn)>.15){const a=-turn*1.8*dt;const hp=headPos.clone();rig.position.sub(hp);rig.position.applyAxisAngle(UP,a);rig.position.add(hp);rig.rotation.y+=a}
+ // smooth move relative to head direction
+ if(Math.hypot(moveX,moveY)>.15){
+  const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=new THREE.Vector3().crossVectors(f,UP);
+  const run=Math.hypot(moveX,moveY)>.9;const sp=(st.stamina<20?1.4:run?3.6:2.4)*dt;
+  rig.position.addScaledVector(f,-moveY*sp).addScaledVector(r,moveX*sp);
+  st.stamina=Math.max(0,st.stamina-(run?2.2:1.0)*dt);
+ }
+ if(st.where=='forest'){rig.position.y=groundY(rig.position.x,rig.position.z)}
+}
+
+// ---------- DAY / NIGHT ----------
+const dayCols={sky:new THREE.Color(0xF4DFB2),fog:new THREE.Color(0xF0D5A6)},nightCols={sky:new THREE.Color(0x1A120B),fog:new THREE.Color(0x24180E)};
+const tmpC=new THREE.Color();
+function daylight(){
+ const h=(st.time*24)%24;let d=h>=6&&h<=18?1:h>4&&h<6?(h-4)/2:h>18&&h<20?1-(h-18)/2:0;
+ scene.background.copy(nightCols.sky).lerp(dayCols.sky,d);scene.fog.color.copy(nightCols.fog).lerp(dayCols.fog,d);
+ if(h>16&&h<20){const e=1-Math.abs(h-18)/2;scene.fog.color.lerp(tmpC.set(0xE8935A),e*.5);scene.background.lerp(tmpC.set(0xE8A060),e*.5)}
+ hemi.intensity=.25+d*.9;hemi.color.set(d>.5?0xFFE7B8:0xE8B070);sun.intensity=.15+d*1.5;sun.color.set(d>.5?0xFFD89A:0xE89A50);
+ if(st.where=='forest'){scene.fog.near=d>.5?12:6;scene.fog.far=d>.5?95:55}else{scene.fog.near=1e5;scene.fog.far=1e5}
+ beams.forEach(b=>b.material.opacity=.08*d);
+ fireflies.material.opacity=1-d;fireflies.visible=d<.95;
+ home.userData.win.material.color.set(d>.5?0xF6E2B0:0x1E140C);
+ homeLights[0].intensity=d>.5?.5:1.6;homeLights[1].intensity=d>.5?.5:1.1;
+}
+
+// ---------- LOOP ----------
+const clock=new THREE.Clock();let started=false;
+spawns.forEach(s=>{if(Math.random()<.75)spawnAt(s)});
+rig.position.set(...st.fpos);
+renderer.setAnimationLoop(()=>{
+ const dt=Math.min(.05,clock.getDelta());const t=clock.elapsedTime;
+ st.time=(st.time+dt/480)%1; // a full day = 8 minutes
+ if(renderer.xr.isPresenting)xrUpdate(dt);
+ else if(locked){
+  camera.rotation.set(pitch,yaw,0,'YXZ');
+  const f=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),r=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+  const mv=new THREE.Vector3();if(keys.KeyW)mv.add(f);if(keys.KeyS)mv.sub(f);if(keys.KeyD)mv.add(r);if(keys.KeyA)mv.sub(r);
+  if(mv.lengthSq()){mv.normalize();const run=keys.ShiftLeft||keys.ShiftRight;const sp=(st.stamina<20?1.6:run?5.5:3.2)*dt;rig.position.addScaledVector(mv,sp);st.stamina=Math.max(0,st.stamina-(run?2.4:1.0)*dt)}
+  if(st.where=='home'){const d=Math.hypot(rig.position.x,rig.position.z+1000-1000);const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}}
+  else{const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}rig.position.y=groundY(rig.position.x,rig.position.z)}
+  const tg=lookTarget();const tip=$('tip');
+  if(tg){tip.style.display='block';tip.textContent=st.where=='forest'?`${FOOD[tg.userData.kind].name} · ${FOOD[tg.userData.kind].rar} · click to stuff in your cheeks`:basketItems.includes(tg)?`${FOOD[tg.userData.kind].name} · click to pick up`:(held?'Click to put it in this jar':'Pick something from the basket first')}else tip.style.display='none';
+ }
+ // respawn
+ for(const s of spawns){if(!s.item){s.timer-=dt;if(s.timer<=0)spawnAt(s)}}
+ for(const it of items){if(it.userData.sp)it.userData.sp.material.opacity=.6+.4*Math.sin(t*3+it.position.x)}
+ // fireflies drift
+ if(fireflies.visible){for(let i=0;i<ffN;i++){const b=ffBase[i];ffPos[i*3]=b[0]+Math.sin(t*.6+b[3])*.8;ffPos[i*3+1]=b[1]+Math.sin(t*1.1+b[3]*2)*.3;ffPos[i*3+2]=b[2]+Math.cos(t*.5+b[3])*.8}ffGeo.attributes.position.needsUpdate=true}
+ // leaves fall near player
+ for(let i=0;i<lfN;i++){const s=lfS[i];s.y-=s.v*dt;s.r+=dt;if(s.y<0){s.y=RS(10,18);s.x=rig.position.x+RS(-25,25);s.z=rig.position.z+RS(-25,25)}P.set(s.x+Math.sin(s.r*1.3)*.6,s.y,s.z);Q.setFromEuler(new THREE.Euler(s.r,s.r*.7,0));S.set(1,1,1);M.compose(P,Q,S);lf.setMatrixAt(i,M)}lf.instanceMatrix.needsUpdate=true;
+ st.stamina=Math.max(0,st.stamina-.05*dt);
+ daylight();
+ if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').style.opacity=0}
+ hud();
+ renderer.render(scene,camera);
+});
+$('load').textContent='The forest is ready.';$('play').disabled=false;
+}
+</script>
+</body>
+</html>
