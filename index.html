@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.1</title>
+<title>Hoarding v0.2</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -56,7 +56,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <p id="load">Loading the forest…</p>
   <p><button id="play" disabled>Play on this computer</button></p>
   <div id="vrslot"></div>
-  <p style="font-size:13px;opacity:.75">In VR: left stick moves, right stick turns, grip grabs, bring food to your mouth to stuff your cheeks. Y goes home or back out, A eats at home.</p>
+  <p style="font-size:13px;opacity:.75">In VR: left stick moves, right stick turns. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, point at a jar and pull the trigger to sort. Y goes home or back out, A eats, B switches seated and standing.</p>
  </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -396,51 +396,82 @@ function toggleHome(){
 }
 // XR controllers
 const hands=[];
+let seated=true;const SEAT=0.45;
+const rayMat=new THREE.LineBasicMaterial({color:0xFFE6A8,transparent:true,opacity:.6});
 for(let i=0;i<2;i++){
+ const ctrl=renderer.xr.getController(i);rig.add(ctrl);
+ const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-1)]),rayMat);line.scale.z=6;ctrl.add(line);
  const grip=renderer.xr.getControllerGrip(i);rig.add(grip);
  const paw=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),mat(0x8A6248));paw.scale.set(1,.8,1.2);grip.add(paw);
- const h={grip,holding:null,index:i,prevGrip:false};hands.push(h);
+ const h={grip,ctrl,line,holding:null,flying:null,index:i,prevGrip:false,prevTrig:false};hands.push(h);
  grip.addEventListener('connected',e=>{h.hand=e.data.handedness;h.gamepad=e.data.gamepad;if(h.hand=='left'){grip.add(wrist);wrist.position.set(0,.05,.05);wrist.rotation.x=-1.0}});
 }
 const vb=VRButton.createButton(renderer);vb.style.position='static';vb.style.margin='0 auto';$('vrslot').appendChild(vb);
 renderer.xr.addEventListener('sessionstart',()=>{$('start').style.display='none';camera.position.set(0,0,0)});
 renderer.xr.addEventListener('sessionend',()=>{camera.position.set(0,1,0);$('start').style.display='flex'});
 const tmpV=new THREE.Vector3(),headPos=new THREE.Vector3();
+const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0;
+function pointAt(h){
+ h.ctrl.getWorldPosition(tmpV);h.ctrl.getWorldQuaternion(rq);rd.set(0,0,-1).applyQuaternion(rq);xrRay.set(tmpV,rd);xrRay.far=6;
+ const pool=st.where=='forest'?items:[...basketItems,...Object.values(jars).map(j=>j.g)];
+ const hits=xrRay.intersectObjects(pool,true);if(!hits.length)return null;
+ let o=hits[0].object;while(o&&!pool.includes(o))o=o.parent;return o;
+}
+function stuffHeld(h){const it=h.holding;h.holding=null;forest.attach(it);stuff(it)}
 function xrUpdate(dt){
  camera.getWorldPosition(headPos);
  let moveX=0,moveY=0,turn=0;
  for(const h of hands){
   const gp=h.gamepad;if(!gp)continue;const ax=gp.axes;const sx=ax[2]??0,sy=ax[3]??0;
   if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed}
-  else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA)eat();h.prevA=gp.buttons[4]?.pressed}
-  const g=gp.buttons[1]?.pressed||gp.buttons[0]?.pressed;
+  else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA)eat();h.prevA=gp.buttons[4]?.pressed;
+   if(gp.buttons[5]?.pressed&&!h.prevB){seated=!seated;toast(seated?'Seated mode: the ground is closer':'Standing mode');}h.prevB=gp.buttons[5]?.pressed}
+  const trig=gp.buttons[0]?.pressed, g=gp.buttons[1]?.pressed;
   h.grip.getWorldPosition(tmpV);
-  if(g&&!h.prevGrip&&!h.holding){
-   const pool=st.where=='forest'?items:basketItems;let best=null,bd=.22;
+  const target=(!h.holding&&!h.flying)?pointAt(h):(h.holding&&st.where=='home'?pointAt(h):null);
+  h.line.material.opacity=target?.95:.35;
+  // grip: grab close by
+  if(g&&!h.prevGrip&&!h.holding&&!h.flying){
+   const pool=st.where=='forest'?items:basketItems;let best=null,bd=.25;
    for(const it of pool){const d=it.getWorldPosition(new THREE.Vector3()).distanceTo(tmpV);if(d<bd){bd=d;best=it}}
    if(best){h.holding=best;h.grip.attach(best)}
   }
+  // trigger: pull from afar / stuff held / sort into jar
+  if(trig&&!h.prevTrig){
+   if(h.holding){
+    if(st.where=='forest')stuffHeld(h);
+    else{const t=pointAt(h);const jk=t&&Object.keys(jars).find(k=>jars[k].g===t);const it=h.holding;
+     if(jk){if(jk===it.userData.kind){h.holding=null;home.attach(it);sortInto(it,jk)}else toast(`That goes in the ${FOOD[it.userData.kind].name} jar.`)}}
+   }else if(target&&(st.where=='forest'?items.includes(target):basketItems.includes(target))){h.flying=target;h.flyT=0}
+  }
+  if(h.flying){
+   const it=h.flying;h.flyT+=dt*4;const wp=it.getWorldPosition(new THREE.Vector3());wp.lerp(tmpV,Math.min(1,h.flyT));
+   it.parent.worldToLocal(wp);it.position.copy(wp);
+   if(h.flyT>=1){h.flying=null;h.holding=it;h.grip.attach(it);it.position.set(0,0,0);toast(st.where=='forest'?'Pull the trigger again or bring it to your mouth':'Point at its jar and pull the trigger')}
+  }
   if(h.holding){
-   if(tmpV.distanceTo(headPos)<.22&&st.where=='forest'){const it=h.holding;h.holding=null;scene.attach(it);forest.attach(it);if(!stuff(it)){}}
-   else if(!g){
+   if(tmpV.distanceTo(headPos)<.25&&st.where=='forest'){stuffHeld(h)}
+   else if(!g&&!trig&&h.prevGrip&&!h.prevTrig){
     const it=h.holding;h.holding=null;
-    if(st.where=='home'){let jk=null;for(const k in jars){const p=jars[k].g.getWorldPosition(new THREE.Vector3());if(p.distanceTo(tmpV)<.35)jk=k}
+    if(st.where=='home'){let jk=null;for(const k in jars){const p=jars[k].g.getWorldPosition(new THREE.Vector3());if(p.distanceTo(tmpV)<.4)jk=k}
      home.attach(it);if(jk&&jk===it.userData.kind){sortInto(it,jk)}else{it.position.set(basket.position.x+R(-.15,.15),.22,basket.position.z+R(-.15,.15));if(jk)toast(`That goes in the ${FOOD[it.userData.kind].name} jar.`)}}
     else{forest.attach(it);it.position.y=groundY(it.position.x,it.position.z)}
    }
   }
-  h.prevGrip=g;
+  h.prevGrip=g;h.prevTrig=trig;
  }
- // smooth turn
- if(Math.abs(turn)>.15){const a=-turn*1.8*dt;const hp=headPos.clone();rig.position.sub(hp);rig.position.applyAxisAngle(UP,a);rig.position.add(hp);rig.rotation.y+=a}
- // smooth move relative to head direction
- if(Math.hypot(moveX,moveY)>.15){
-  const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=new THREE.Vector3().crossVectors(f,UP);
-  const run=Math.hypot(moveX,moveY)>.9;const sp=(st.stamina<20?1.4:run?3.6:2.4)*dt;
-  rig.position.addScaledVector(f,-moveY*sp).addScaledVector(r,moveX*sp);
-  st.stamina=Math.max(0,st.stamina-(run?2.2:1.0)*dt);
- }
- if(st.where=='forest'){rig.position.y=groundY(rig.position.x,rig.position.z)}
+ // gentle smooth turn with easing
+ const tTarget=Math.abs(turn)>.2?-Math.sign(turn)*Math.min(1,(Math.abs(turn)-.2)/.8)*1.3:0;
+ turnVel+=(tTarget-turnVel)*Math.min(1,dt*6);
+ if(Math.abs(turnVel)>.001){const a=turnVel*dt;const hp=headPos.clone();rig.position.sub(hp);rig.position.applyAxisAngle(UP,a);rig.position.add(hp);rig.rotation.y+=a}
+ // gentle smooth move with acceleration
+ const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=new THREE.Vector3().crossVectors(f,UP);
+ const mag=Math.hypot(moveX,moveY);const want=new THREE.Vector3();
+ if(mag>.15){const run=mag>.95;const spd=(st.stamina<20?1.1:run?2.8:1.7)*Math.min(1,(mag-.15)/.7);want.addScaledVector(f,-moveY/mag*spd).addScaledVector(r,moveX/mag*spd);st.stamina=Math.max(0,st.stamina-(run?2.0:.9)*dt)}
+ vel.lerp(want,Math.min(1,dt*(want.lengthSq()?4:6)));
+ rig.position.addScaledVector(vel,dt);
+ if(st.where=='forest'){const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}rig.position.y=groundY(rig.position.x,rig.position.z)-(seated?SEAT:0)}
+ else{const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}rig.position.y=-(seated?SEAT:0)}
 }
 
 // ---------- DAY / NIGHT ----------
