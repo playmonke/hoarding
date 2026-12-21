@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.2</title>
+<title>Hoarding v0.3</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -47,7 +47,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
  <div id="cross"></div>
  <div id="tip"></div>
  <div id="toast"></div>
- <div id="keys" class="pill">WASD move · Shift run · Mouse look · Click grab or sort · B burrow / leave home · E eat at home</div>
+ <div id="keys" class="pill">WASD move · Shift run · Mouse look · Click grab, or click a jar to sort · B burrow / leave home · E eat at home</div>
 </div>
 <div id="start">
  <div class="box">
@@ -56,7 +56,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <p id="load">Loading the forest…</p>
   <p><button id="play" disabled>Play on this computer</button></p>
   <div id="vrslot"></div>
-  <p style="font-size:13px;opacity:.75">In VR: left stick moves, right stick turns. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, point at a jar and pull the trigger to sort. Y goes home or back out, A eats, B switches seated and standing.</p>
+  <p style="font-size:13px;opacity:.75">In VR: left stick moves, right stick turns. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B switches seated and standing.</p>
  </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -312,7 +312,19 @@ const basket=new THREE.Group();
 {const b=new THREE.Mesh(new THREE.CylinderGeometry(.35,.26,.25,14,1,true),new THREE.MeshLambertMaterial({color:0xB88A52,side:THREE.DoubleSide}));b.position.y=.125;basket.add(b);
  const bt=new THREE.Mesh(new THREE.CircleGeometry(.26,14),mat(0x8A5E30));bt.rotation.x=-Math.PI/2;bt.position.y=.01;basket.add(bt);
  basket.position.set(.9,0,-1.4);home.add(basket)}
-let basketItems=[];
+let basketItems=[];let current=null,flyJar=null;
+const PRESENT=new THREE.Vector3(.38,.6,.3);
+function presentNext(){
+ current=basketItems[0]||null;
+ if(current){current.userData.rise=0;toast(`Which jar does the ${FOOD[current.userData.kind].name.toLowerCase()} go in?`)}
+ else if(st.where=='home'&&!flyJar)toast('All sorted! Your hoard is safe.');
+}
+function sortCurrent(jk){
+ if(!current||flyJar)return;
+ if(current.userData.kind!==jk){toast(`Not that one. Look for the ${FOOD[current.userData.kind].name} jar.`);current.userData.shake=.4;return}
+ flyJar={it:current,jk,t:0,from:current.position.clone(),to:home.worldToLocal(jars[jk].g.getWorldPosition(new THREE.Vector3())).add(new THREE.Vector3(0,.25,0))};
+ basketItems.splice(basketItems.indexOf(current),1);current=null;
+}
 
 // ---------- STATE ----------
 const st={cheeks:[],stamina:100,hoard:{},time:0.30,where:'forest',fpos:[0,0,8],fyaw:0};
@@ -348,13 +360,13 @@ document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockEl
 addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.0022;pitch=Math.max(-1.3,Math.min(1.3,pitch-e.movementY*.0022))});
 $('play').onclick=()=>{try{renderer.domElement.requestPointerLock()}catch(e){}};
 renderer.domElement.addEventListener('mousedown',()=>{if(!locked){try{renderer.domElement.requestPointerLock()}catch(e){}return}clickAct()});
-const ray=new THREE.Raycaster();ray.far=3.2;
+const ray=new THREE.Raycaster();ray.far=6;
 function lookTarget(){
  ray.setFromCamera({x:0,y:0},camera);
  if(st.where=='forest'){const hits=ray.intersectObjects(items,true);if(hits.length){let o=hits[0].object;while(o&&!o.userData.kind)o=o.parent;return o}}
  else{
-  const objs=[...basketItems,...Object.values(jars).map(j=>j.g)];const hits=ray.intersectObjects(objs,true);
-  if(hits.length){let o=hits[0].object;while(o&&!(o.userData.kind&&basketItems.includes(o))&&!Object.values(jars).some(j=>j.g===o))o=o.parent;return o}
+  const objs=Object.values(jars).map(j=>j.g);const hits=ray.intersectObjects(objs,true);
+  if(hits.length){let o=hits[0].object;while(o&&!objs.includes(o))o=o.parent;return o}
  }
  return null;
 }
@@ -367,9 +379,8 @@ function stuff(item){
 function clickAct(){
  const t=lookTarget();if(!t)return;
  if(st.where=='forest'){stuff(t);return}
- if(basketItems.includes(t)){held=t;toast(`Holding ${FOOD[t.userData.kind].name}. Click its jar.`);return}
  const jk=Object.keys(jars).find(k=>jars[k].g===t);
- if(jk&&held){sortInto(held,jk)}
+ if(jk){if(current)sortCurrent(jk);else toast('Nothing to sort right now.')}
 }
 function sortInto(it,jk){
  if(it.userData.kind!==jk){toast(`That goes in the ${FOOD[it.userData.kind].name} jar.`);return}
@@ -388,8 +399,7 @@ function toggleHome(){
   rig.position.set(0,0,-998.6);yaw=0;scene.fog.far=1e5;scene.fog.near=1e5;
   // unpack cheeks into basket
   st.cheeks.forEach((k,i)=>{const m=foodMesh(k);m.scale.setScalar(1.3);m.position.set(basket.position.x+R(-.18,.18),.22+i*.02,basket.position.z+R(-.18,.18));home.add(m);basketItems.push(m)});
-  if(st.cheeks.length)toast(`Unpacked ${st.cheeks.length} into your basket. Sort them into the jars!`);else toast('Welcome home.');
-  st.cheeks=[];
+  st.cheeks=[];if(basketItems.length)presentNext();else toast('Welcome home.');
  }else{
   st.where='forest';home.visible=false;forest.visible=true;rig.position.set(...st.fpos);yaw=st.fyaw;toast('Back where you left off.');
  }
@@ -413,7 +423,7 @@ const tmpV=new THREE.Vector3(),headPos=new THREE.Vector3();
 const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0;
 function pointAt(h){
  h.ctrl.getWorldPosition(tmpV);h.ctrl.getWorldQuaternion(rq);rd.set(0,0,-1).applyQuaternion(rq);xrRay.set(tmpV,rd);xrRay.far=6;
- const pool=st.where=='forest'?items:[...basketItems,...Object.values(jars).map(j=>j.g)];
+ const pool=st.where=='forest'?items:Object.values(jars).map(j=>j.g);
  const hits=xrRay.intersectObjects(pool,true);if(!hits.length)return null;
  let o=hits[0].object;while(o&&!pool.includes(o))o=o.parent;return o;
 }
@@ -428,7 +438,7 @@ function xrUpdate(dt){
    if(gp.buttons[5]?.pressed&&!h.prevB){seated=!seated;toast(seated?'Seated mode: the ground is closer':'Standing mode');}h.prevB=gp.buttons[5]?.pressed}
   const trig=gp.buttons[0]?.pressed, g=gp.buttons[1]?.pressed;
   h.grip.getWorldPosition(tmpV);
-  const target=(!h.holding&&!h.flying)?pointAt(h):(h.holding&&st.where=='home'?pointAt(h):null);
+  const target=st.where=='home'?pointAt(h):(!h.holding&&!h.flying)?pointAt(h):null;
   h.line.material.opacity=target?.95:.35;
   // grip: grab close by
   if(g&&!h.prevGrip&&!h.holding&&!h.flying){
@@ -437,7 +447,8 @@ function xrUpdate(dt){
    if(best){h.holding=best;h.grip.attach(best)}
   }
   // trigger: pull from afar / stuff held / sort into jar
-  if(trig&&!h.prevTrig){
+  if(trig&&!h.prevTrig&&st.where=='home'){const t=pointAt(h);const jk=t&&Object.keys(jars).find(k=>jars[k].g===t);if(jk)sortCurrent(jk)}
+  else if(trig&&!h.prevTrig){
    if(h.holding){
     if(st.where=='forest')stuffHeld(h);
     else{const t=pointAt(h);const jk=t&&Object.keys(jars).find(k=>jars[k].g===t);const it=h.holding;
@@ -505,7 +516,14 @@ renderer.setAnimationLoop(()=>{
   if(st.where=='home'){const d=Math.hypot(rig.position.x,rig.position.z+1000-1000);const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}}
   else{const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}rig.position.y=groundY(rig.position.x,rig.position.z)}
   const tg=lookTarget();const tip=$('tip');
-  if(tg){tip.style.display='block';tip.textContent=st.where=='forest'?`${FOOD[tg.userData.kind].name} · ${FOOD[tg.userData.kind].rar} · click to stuff in your cheeks`:basketItems.includes(tg)?`${FOOD[tg.userData.kind].name} · click to pick up`:(held?'Click to put it in this jar':'Pick something from the basket first')}else tip.style.display='none';
+  if(tg||(st.where=='home'&&current)){tip.style.display='block';if(!tg){tip.textContent=`${FOOD[current.userData.kind].name} · look at its jar and click`;}else tip.textContent=st.where=='forest'?`${FOOD[tg.userData.kind].name} · ${FOOD[tg.userData.kind].rar} · click to stuff in your cheeks`:(current?`Click to put the ${FOOD[current.userData.kind].name.toLowerCase()} in the ${jars[Object.keys(jars).find(k=>jars[k].g===tg)].name} jar`:jars[Object.keys(jars).find(k=>jars[k].g===tg)].name+' jar')}else tip.style.display='none';
+ }
+ if(st.where=='home'){
+  if(current){const u=current.userData;u.rise=Math.min(1,(u.rise||0)+dt*2);const base=new THREE.Vector3(basket.position.x,.25,basket.position.z).lerp(PRESENT,u.rise);
+   current.position.copy(base);current.position.y+=Math.sin(t*2)*.03;current.rotation.y+=dt*1.2;current.scale.setScalar(1.3+u.rise*.25);
+   if(u.shake>0){u.shake-=dt;current.position.x+=Math.sin(u.shake*60)*.03}}
+  if(flyJar){flyJar.t+=dt*2.2;const k=Math.min(1,flyJar.t);flyJar.it.position.lerpVectors(flyJar.from,flyJar.to,k);flyJar.it.position.y+=Math.sin(k*Math.PI)*.4;flyJar.it.scale.setScalar(1.8*(1-k*.6));
+   if(k>=1){home.remove(flyJar.it);st.hoard[flyJar.jk]++;refreshJars();save();const n=FOOD[flyJar.jk].name;flyJar=null;toast(`${n} stored!`);setTimeout(presentNext,600)}}
  }
  // respawn
  for(const s of spawns){if(!s.item){s.timer-=dt;if(s.timer<=0)spawnAt(s)}}
