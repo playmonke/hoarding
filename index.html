@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.4.1</title>
+<title>Hoarding v0.4.2</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -67,10 +67,10 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
    <p id="netstatus" role="status" aria-live="polite" style="font-size:14px;min-height:20px"></p>
    <p><button id="hearme" class="ghost small" style="display:none">Hear my squirrel voice</button></p>
   </div>
-  <p style="font-size:14px">Walking: <button id="wmonke" class="ghost small">Monke arms</button> <button id="wstick" class="ghost small">Joystick</button></p>
+  <p style="font-size:14px">Walking: <button id="wpaws" class="ghost small">Paw walking</button> <button id="wstick" class="ghost small">Joystick walking</button></p>
   <p><button id="play" disabled>Play on this computer</button></p>
   <div id="vrslot"></div>
-  <p style="font-size:13px;opacity:.75">In VR you walk like a monke: press your paws on the ground and push to move, and push down hard to hop. Click the left stick in to switch to joystick walking (and back). The right stick always turns smoothly. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B switches seated and standing, X mutes your voice.</p>
+  <p style="font-size:13px;opacity:.75">In VR you scamper with Paw walking: press your paws on the ground and push to move, and push down hard to hop. Click the left stick in to switch to joystick walking (and back). The right stick always turns smoothly. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B measures your height again (do this if you switch between sitting and standing), X mutes your voice.</p>
   <p style="font-size:13px;opacity:.75">To play together: one person makes a room and shares the 4-letter code, the other types it and presses Join. Do this before pressing Enter VR.</p>
  </div>
 </div>
@@ -366,7 +366,7 @@ function hud(){
 // VR wrist HUD
 const wc=document.createElement('canvas');wc.width=256;wc.height=128;const wctx=wc.getContext('2d');const wTex=new THREE.CanvasTexture(wc);wTex.colorSpace=THREE.SRGBColorSpace;
 const wrist=new THREE.Mesh(new THREE.PlaneGeometry(.12,.06),new THREE.MeshBasicMaterial({map:wTex,transparent:true}));
-function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.font='bold 17px sans-serif';wctx.fillText(walk=='monke'?'Monke walk':'Stick walk',14,124);if(NET.on)wctx.fillText(NET.code+' · '+(Object.keys(NET.players).length+1)+' here'+(NET.stream?(NET.muted?' · muted':' · mic on'):''),118,124);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
+function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.font='bold 17px sans-serif';wctx.fillText(walk=='paws'?'Paw walking':'Stick walking',14,124);if(NET.on)wctx.fillText(NET.code+' · '+(Object.keys(NET.players).length+1)+' here'+(NET.stream?(NET.muted?' · muted':' · mic on'):''),118,124);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
 
 // ---------- CONTROLS ----------
 const keys={};let yaw=0,pitch=0,locked=false;
@@ -423,10 +423,13 @@ function toggleHome(){
 }
 // XR controllers
 const hands=[];
-let seated=true;const SEAT=0.45;
-let walk='monke';try{walk=localStorage.getItem('hoarding-walk')||'monke'}catch(e){}
-function setWalk(w,say){walk=w;try{localStorage.setItem('hoarding-walk',w)}catch(e){}$('wmonke').classList.toggle('sel',w=='monke');$('wstick').classList.toggle('sel',w=='stick');if(say)toast(w=='monke'?'Monke walking: push the ground with your paws':'Joystick walking: left stick moves')}
-$('wmonke').onclick=()=>setWalk('monke');$('wstick').onclick=()=>setWalk('stick');setWalk(walk);
+// body height: the ground is set near your hands, standing or sitting
+const HEAD_TARGET=0.8;let headCal=null,calT=0;
+function bodyOffset(){return headCal==null?0.45:Math.max(0,headCal-HEAD_TARGET)}
+function recalibrate(){headCal=null;calT=0;toast('Stand or sit how you play… measuring')}
+let walk='paws';try{walk=localStorage.getItem('hoarding-walk')||'paws';if(walk!='stick')walk='paws'}catch(e){}
+function setWalk(w,say){walk=w;try{localStorage.setItem('hoarding-walk',w)}catch(e){}$('wpaws').classList.toggle('sel',w=='paws');$('wstick').classList.toggle('sel',w=='stick');if(say)toast(w=='paws'?'Paw walking: push the ground with your paws':'Joystick walking: left stick moves')}
+$('wpaws').onclick=()=>setWalk('paws');$('wstick').onclick=()=>setWalk('stick');setWalk(walk);
 let vy=0,airborne=false;const mvel=new THREE.Vector3();
 const rayMat=new THREE.LineBasicMaterial({color:0xFFE6A8,transparent:true,opacity:.6});
 for(let i=0;i<2;i++){
@@ -438,7 +441,7 @@ for(let i=0;i<2;i++){
  grip.addEventListener('connected',e=>{h.hand=e.data.handedness;h.gamepad=e.data.gamepad;if(h.hand=='left'){grip.add(wrist);wrist.position.set(0,.05,.05);wrist.rotation.x=-1.0}});
 }
 const vb=VRButton.createButton(renderer);vb.style.position='static';vb.style.margin='0 auto';$('vrslot').appendChild(vb);
-renderer.xr.addEventListener('sessionstart',()=>{$('start').style.display='none';camera.position.set(0,0,0)});
+renderer.xr.addEventListener('sessionstart',()=>{headCal=null;calT=0;$('start').style.display='none';camera.position.set(0,0,0)});
 renderer.xr.addEventListener('sessionend',()=>{camera.position.set(0,1,0);$('start').style.display='flex'});
 const tmpV=new THREE.Vector3(),headPos=new THREE.Vector3();
 const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0;
@@ -454,9 +457,9 @@ function xrUpdate(dt){
  let moveX=0,moveY=0,turn=0;
  for(const h of hands){
   const gp=h.gamepad;if(!gp)continue;const ax=gp.axes;const sx=ax[2]??0,sy=ax[3]??0;
-  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed;if(gp.buttons[4]?.pressed&&!h.prevX)toggleMute();h.prevX=gp.buttons[4]?.pressed;if(gp.buttons[3]?.pressed&&!h.prevS)setWalk(walk=='monke'?'stick':'monke',true);h.prevS=gp.buttons[3]?.pressed}
+  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed;if(gp.buttons[4]?.pressed&&!h.prevX)toggleMute();h.prevX=gp.buttons[4]?.pressed;if(gp.buttons[3]?.pressed&&!h.prevS)setWalk(walk=='paws'?'stick':'paws',true);h.prevS=gp.buttons[3]?.pressed}
   else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA)eat();h.prevA=gp.buttons[4]?.pressed;
-   if(gp.buttons[5]?.pressed&&!h.prevB){seated=!seated;toast(seated?'Seated mode: the ground is closer':'Standing mode');}h.prevB=gp.buttons[5]?.pressed}
+   if(gp.buttons[5]?.pressed&&!h.prevB)recalibrate();h.prevB=gp.buttons[5]?.pressed}
   const trig=gp.buttons[0]?.pressed, g=gp.buttons[1]?.pressed;
   h.grip.getWorldPosition(tmpV);
   const target=st.where=='home'?pointAt(h):(!h.holding&&!h.flying)?pointAt(h):null;
@@ -503,9 +506,13 @@ function xrUpdate(dt){
  vel.lerp(want,Math.min(1,dt*(want.lengthSq()?4:6)));
  rig.position.addScaledVector(vel,dt);
  const floorAt=(x,z)=>(st.where=='forest'?groundY(x,z):0);
- const rigFloor=()=>floorAt(rig.position.x,rig.position.z)-(seated?SEAT:0);
- if(walk=='monke'){
-  // Gorilla-style: a paw pressed on the ground stays put, and your body moves the other way
+ // measure head height (in the headset's own space) after a moment, and re-measure if you stand up taller
+ calT+=dt;const hy=camera.position.y;
+ if(headCal==null){if(calT>1.2&&hy>.3){headCal=hy;toast('Height set. Press B any time to measure again.')}}
+ else if(hy>headCal+.15)headCal=hy;
+ const rigFloor=()=>floorAt(rig.position.x,rig.position.z)-bodyOffset();
+ if(walk=='paws'){
+  // paw walking: a paw pressed on the ground stays put, and your body moves the other way
   let touching=0;const push=new THREE.Vector3();
   for(const h of hands){
    if(!h.gamepad)continue;h.grip.getWorldPosition(tmpV);
