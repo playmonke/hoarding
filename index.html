@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.10</title>
+<title>Hoarding v0.11</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -80,9 +80,9 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
   <details>
    <summary>How to play in VR</summary>
    <ul>
-    <li><b>Walk:</b> swing your arms. Swing harder to run. The left stick works too, and pulls back to back up.</li>
+    <li><b>Walk:</b> swing your arms, or push the ground with your paws like a monkey (you don't have to reach all the way down). Swing harder to run. The left stick works too, and pulls back to back up.</li>
     <li><b>Turn:</b> flick the right stick.</li>
-    <li><b>Jump:</b> A. <b>Climb:</b> walk into a tree trunk and keep going.</li>
+    <li><b>Jump:</b> A, or push down hard and let go. <b>Climb:</b> walk into a tree trunk and keep going, or push down on the trunk with your paws.</li>
     <li><b>Grab food:</b> point the beam at it and pull the trigger. Pull again to stuff your cheeks.</li>
     <li><b>Go home:</b> Y. At home, point at the right jar and pull the trigger. A eats.</li>
     <li><b>B</b> re-measures your height if you switch between sitting and standing. <b>X</b> mutes your voice.</li>
@@ -544,7 +544,7 @@ function toggleHome(){
 // XR controllers
 const hands=[];
 // ---- squirrel body: light gravity, jumping, climbing trees, standing on treetops ----
-const GRAV=7.5,JUMP=5.2,CLIMB=3.0;let bvy=0,climbing=false,onGround=true,jumpReq=false;
+const GRAV=7.5,JUMP=5.2,CLIMB=3.0;let pushHold=false;const PUSH_H=.12,PUSH_GAIN=1.6,pushVel=new THREE.Vector3(),pushMom=new THREE.Vector3();let bvy=0,climbing=false,onGround=true,jumpReq=false;
 function surfaceAt(x,z,feet){
  if(st.where!='forest')return 0;let f=groundY(x,z);
  for(const T of trunks){const dx=x-T.x,dz=z-T.z;if(dx*dx+dz*dz>T.reach2)continue;
@@ -570,7 +570,7 @@ function squirrelBody(dt,move,off){
  }
  if(jumpReq&&onGround){bvy=JUMP;onGround=false;toastOnce('jump','Jump!')}
  jumpReq=false;
- if(!climbing)bvy=Math.max(-7,bvy-GRAV*dt);
+ if(!climbing&&!pushHold)bvy=Math.max(-7,bvy-GRAV*dt);
  pos.y+=bvy*dt;feet=pos.y+off;
  if(climbing&&climbT){const c=trunkAt(climbT,feet+.5);pos.x=c.x+cdx*cR;pos.z=c.z+cdz*cR}
  const fl=surfaceAt(pos.x,pos.z,feet);
@@ -692,6 +692,33 @@ function xrUpdate(dt){
  if(headCal==null){if(calT>1.2&&hy>.3){headCal=hy;toast('Height set. Press B any time to measure again.')}}
  else if(hy>headCal+.15)headCal=hy;
  const rigFloor=()=>floorAt(rig.position.x,rig.position.z)-bodyOffset();
+ // ---- paw pushing (MONKE style, made easier): touch the ground or a trunk and push ----
+ let touching=0;const pmove=new THREE.Vector3();
+ for(const h of hands){
+  if(!h.gamepad||h.holding||h.flying){h.anchor=null;continue}
+  h.grip.getWorldPosition(tmpV);
+  const fl=(st.where=='forest'?surfaceAt(tmpV.x,tmpV.z,tmpV.y-.3):0)+PUSH_H;
+  let contact=tmpV.y<=fl;
+  if(!contact&&st.where=='forest')for(const T of trunks){const dx=tmpV.x-T.x,dz=tmpV.z-T.z;if(dx*dx+dz*dz>49||tmpV.y>T.climbTop)continue;const c=trunkAt(T,tmpV.y);if(Math.hypot(tmpV.x-c.x,tmpV.z-c.z)<T.r*1.2+.12){contact=true;break}}
+  if(contact){
+   if(!h.anchor){h.anchor=true;h.last.copy(tmpV);try{h.gamepad.hapticActuators?.[0]?.pulse(.3,25)}catch(e){}}
+   else{pmove.add(h.last.clone().sub(tmpV));touching++}
+  }else if(h.anchor&&tmpV.y>fl+.06)h.anchor=null;
+ }
+ if(touching){
+  pmove.divideScalar(touching).multiplyScalar(PUSH_GAIN);if(pmove.length()>.3)pmove.setLength(.3);
+  rig.position.add(pmove);pushVel.copy(pmove).divideScalar(Math.max(dt,1e-3));
+  for(const h of hands)if(h.anchor)h.grip.getWorldPosition(h.last);
+  pushHold=true;bvy=0;want.set(0,0,0);vel.set(0,0,0);
+  if(pmove.lengthSq()>1e-6){toastOnce('paws','Push the ground with your paws to scamper!');st.stamina=Math.max(0,st.stamina-pmove.length()*.2)}
+ }else{
+  if(pushHold){ // let go: keep a little of the push so you can hop and fling
+   pushMom.set(pushVel.x,0,pushVel.z);if(pushMom.length()>4.5)pushMom.setLength(4.5);
+   if(pushVel.y>.6){bvy=Math.min(5.5,pushVel.y*1.1);onGround=false}
+  }
+  pushHold=false;
+  rig.position.addScaledVector(pushMom,dt);pushMom.multiplyScalar(Math.max(0,1-(onGround?7:1.5)*dt));
+ }
  squirrelBody(dt,want,bodyOffset());
  if(st.where=='forest'){const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}}
  else{const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}}
