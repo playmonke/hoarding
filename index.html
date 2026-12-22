@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.14</title>
+<title>Hoarding v0.14.1</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -1417,10 +1417,12 @@ function boatMesh(k){const g=new THREE.Group();const m=c=>new THREE.MeshLambertM
   const win=new THREE.Mesh(new THREE.SphereGeometry(.45,12,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:0xBFE0E8,transparent:true,opacity:.6}));win.position.set(0,.3,-.4);g.add(win);
   for(const s of[-1,1]){const f=box(.08,.3,.6,0xF2C23A,s*.75,.1,1.2)}}
  return g}
-let myBoat=null,inBoat=false,boatHeading=0;
-function placeBoat(){if(!eco.boat){toast('Buy a boat first!');return}if(myBoat)forest.remove(myBoat);myBoat=boatMesh(eco.boat);myBoat.position.set(0,WATER,DOCK.z1+2.2);forest.add(myBoat);boatHeading=0;toast(`Your ${BOATS[eco.boat].name} is waiting at the end of the dock. Walk onto it!`)}
-function getInBoat(){inBoat=true;rig.position.set(myBoat.position.x,WATER+.25,myBoat.position.z);pushMom.set(0,0,0);bvy=0;toast('Left stick drives the way you look. Press A by land to hop out.')}
-function leaveBoat(force){if(!inBoat)return;inBoat=false;if(force)return;
+let myBoat=null,inBoat=false,boatHeading=0,boatCool=0;const boatHolder=new THREE.Group();forest.add(boatHolder);
+// point at your boat and pull the trigger (or click it) to hop in
+pointables.push({obj:boatHolder,test:()=>!!myBoat&&!inBoat,on:()=>{const c=camera.getWorldPosition(new THREE.Vector3());if(Math.hypot(c.x-myBoat.position.x,c.z-myBoat.position.z)<16)getInBoat();else toast('Get closer to your boat first.')}});
+function placeBoat(){if(!eco.boat){toast('Buy a boat first!');return}if(inBoat)return toast('You are already in your boat!');if(myBoat)boatHolder.remove(myBoat);myBoat=boatMesh(eco.boat);myBoat.position.set(0,WATER,DOCK.z1+2.2);boatHolder.add(myBoat);boatHeading=0;toast(`Your ${BOATS[eco.boat].name} is at the end of the dock. Point at it and pull the trigger to hop in!`)}
+function getInBoat(){inBoat=true;rig.position.set(myBoat.position.x,WATER+.25,myBoat.position.z);yaw=Math.PI;pushMom.set(0,0,0);bvy=0;banner.show('⛵ All aboard! Follow the glowing beacon to MONKE Island',4);toast('Push the left stick to drive the way you look. Press A next to land to hop out.')}
+function leaveBoat(force){if(!inBoat)return;inBoat=false;boatCool=3;if(force)return;
  // find land or dock nearby
  const p=rig.position;for(let r=1;r<=5;r+=.5)for(let a=0;a<6.28;a+=.4){const x=p.x+Math.sin(a)*r,z=p.z+Math.cos(a)*r;if(onDock(x,z)||groundY(x,z)>WATER+.25){rig.position.set(x,onDock(x,z)?DOCK.y:groundY(x,z),z);toast('Hopped out!');return}}
  inBoat=true;toast('No land close enough to hop out.')}
@@ -1428,7 +1430,8 @@ function boatUpdate(dt){
  if(inBoat&&myBoat){myBoat.position.x=rig.position.x;myBoat.position.z=rig.position.z;const v=Math.hypot(vel.x,vel.z);if(v>.3){const tgt=Math.atan2(-vel.x,-vel.z);let d=tgt-boatHeading;d=Math.atan2(Math.sin(d),Math.cos(d));boatHeading+=d*Math.min(1,dt*3)}
   myBoat.rotation.y=boatHeading;rig.position.y=WATER+.25-(renderer.xr.isPresenting?bodyOffset():0);}
  if(myBoat){myBoat.position.y=WATER+Math.sin(performance.now()/700)*.04;myBoat.rotation.z=Math.sin(performance.now()/900)*.03}
- if(!inBoat&&myBoat&&st.where=='forest'){const c=camera.getWorldPosition(new THREE.Vector3());if(Math.hypot(c.x-myBoat.position.x,c.z-myBoat.position.z)<1.3&&c.y<WATER+2.6)getInBoat()}
+ boatCool=Math.max(0,boatCool-dt);
+ if(!inBoat&&myBoat&&st.where=='forest'&&boatCool<=0){const c=camera.getWorldPosition(new THREE.Vector3());if(Math.hypot(c.x-myBoat.position.x,c.z-myBoat.position.z)<2.6&&c.y<WATER+3)getInBoat()}
  fishUpdate(dt);
 }
 // keep squirrels out of deep water (boats stay in water)
@@ -1546,6 +1549,11 @@ const vines=[];const mkSpots=[];
  for(const s of[-1,1]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.07,.08,2.4,6),new THREE.MeshLambertMaterial({color:0x6A4A30}));p.position.set(sx+s*1.2,groundY(sx,sz)+1.1,sz);MK.add(p)}
 }
 const onMonke=(x,z)=>Math.hypot(x-MKX,z-MKZ)<MKR+4;
+const beacon=(()=>{const g=new THREE.Group();g.position.set(MKX,0,MKZ);forest.add(g);
+ const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:0xFFD23F,transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}));glow.scale.setScalar(22);glow.position.y=34;g.add(glow);
+ const c=document.createElement('canvas');c.width=512;c.height=128;const x=c.getContext('2d');x.fillStyle='#F2D23A';x.font='bold 84px sans-serif';x.textAlign='center';x.textBaseline='middle';x.strokeStyle='#5E3E22';x.lineWidth=10;x.strokeText('MONKE ISLAND',256,64);x.fillText('MONKE ISLAND',256,64);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const lab=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,fog:false}));lab.scale.set(24,6,1);lab.position.y=44;g.add(lab);
+ const col=new THREE.Mesh(new THREE.CylinderGeometry(.6,.6,34,8,1,true),new THREE.MeshBasicMaterial({color:0xFFD23F,transparent:true,opacity:.25,fog:false,depthWrite:false,blending:THREE.AdditiveBlending}));col.position.y=17;g.add(col);return g})();
 // --- little MONKEs that hop around, talk, and throw you monkey acorns ---
 const SAYS=['Beware the lava monkey!','Ooh ooh! Want an acorn?','MONKE!','Swing on the vines!','The lava monkey is HOT!','Find the fighter stones!','Bananas? No… ACORNS!'];
 function bubbleTex(t){const c=document.createElement('canvas');c.width=512;c.height=128;const x=c.getContext('2d');x.fillStyle='rgba(255,250,235,.95)';x.beginPath();x.roundRect(8,8,496,96,40);x.fill();x.beginPath();x.moveTo(230,100);x.lineTo(256,126);x.lineTo(282,100);x.fill();
