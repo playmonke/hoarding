@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.9</title>
+<title>Hoarding v0.8</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -69,7 +69,7 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
   </div>
   <p><button id="play" disabled>Play on this computer</button></p>
   <div id="vrslot"></div>
-  <p style="font-size:13px;opacity:.75">In VR, squeeze a grip button and pull the air like you're pulling yourself along a rope: pull toward you to go forward, push away to go back, pull to the side to slide sideways. Use both hands one after the other to keep going. The left stick also moves you. Press A to jump, and pull yourself into a tree trunk to climb it. Flick the right stick to turn in quick steps. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B measures your height again (do this if you switch between sitting and standing), X mutes your voice.</p>
+  <p style="font-size:13px;opacity:.75">In VR, swing your arms like you're walking and your squirrel scampers the way you face. Swing faster to run. Lean back while you swing (or swing with your hands behind your hips) to back up. The left stick also moves you. Press A (or swing both arms up) to jump, and run into a tree trunk to climb it. Hop from treetop to treetop! Flick the right stick to turn in quick steps. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B measures your height again (do this if you switch between sitting and standing), X mutes your voice.</p>
   <p style="font-size:13px;opacity:.75">To play together: one person makes a room and shares the 4-letter code, the other types it and presses Join. Do this before pressing Enter VR.</p>
  </div>
 </div>
@@ -480,7 +480,7 @@ const vb=VRButton.createButton(renderer);vb.style.position='static';vb.style.mar
 renderer.xr.addEventListener('sessionstart',()=>{headCal=null;calT=0;leanBase=null;$('start').style.display='none';camera.position.set(0,0,0)});
 renderer.xr.addEventListener('sessionend',()=>{camera.position.set(0,1,0);$('start').style.display='flex'});
 const tmpV=new THREE.Vector3(),headPos=new THREE.Vector3();
-const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();const PULL_GAIN=2.6;let vel=new THREE.Vector3(),turnVel=0,snapHeld=false,swingSpd=0,swJump=false,swAvg=0,swStill=0,swBack=false,leanBase=null;const swDir=new THREE.Vector3(0,0,-1);const swPrev=[new THREE.Vector3(),new THREE.Vector3()],swInv=new THREE.Matrix4();
+const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0,snapHeld=false,swingSpd=0,swJump=false,swAvg=0,swStill=0,swBack=false,leanBase=null;const swDir=new THREE.Vector3(0,0,-1);const swPrev=[new THREE.Vector3(),new THREE.Vector3()],swInv=new THREE.Matrix4();
 function pointAt(h){
  h.ctrl.getWorldPosition(tmpV);h.ctrl.getWorldQuaternion(rq);rd.set(0,0,-1).applyQuaternion(rq);xrRay.set(tmpV,rd);xrRay.far=6;xrRay.camera=camera;
  const pool=st.where=='forest'?items:Object.values(jars).map(j=>j.g);
@@ -537,18 +537,34 @@ function xrUpdate(dt){
  // gentle smooth move with acceleration
  const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=new THREE.Vector3().crossVectors(f,UP);
  const mag=Math.hypot(moveX,moveY);const want=new THREE.Vector3();
- // grab-and-pull: squeeze grip (away from food) and pull the air; you move exactly opposite your hand
- const pullMove=new THREE.Vector3();let pulling=0;
- for(const h of hands){
-  const g=h.gamepad?.buttons[1]?.pressed;
-  if(!g||h.holding||h.flying){h.pull=false;continue}
-  if(!h.pull){h.pull=true;h.pl=h.grip.position.clone();toastOnce('pull','Pull toward you to go forward, push away to go back');continue}
-  const d=h.pl.clone().sub(h.grip.position);h.pl.copy(h.grip.position);d.y=0;d.applyQuaternion(rig.quaternion);
-  pullMove.add(d);pulling++;
+ if(walk=='swing'){
+  // swing your arms like walking: faster swings = faster squirrel; you go the way you face
+  let sum=0,n=0,up=9,zs=0;camera.updateMatrixWorld();swInv.copy(camera.matrixWorld).invert();
+  hands.forEach((h,i)=>{if(!h.gamepad)return;h.grip.getWorldPosition(tmpV);tmpV.applyMatrix4(swInv);
+   h.swT=(h.swT||0)+dt;if(!h.swOk||dt>.25||h.swT<.6){swPrev[i].copy(tmpV);h.swOk=true;return}const v=tmpV.clone().sub(swPrev[i]).divideScalar(Math.max(dt,1e-3));swPrev[i].copy(tmpV);
+   sum+=Math.min(5,Math.hypot(v.y,v.z));n++;up=Math.min(up,v.y);zs+=tmpV.z});
+  if(n==2&&up>2.2&&!swJump){jumpReq=true;swJump=true}if(up<.8)swJump=false;
+  // average swing over a short moment so speed doesn't wobble
+  const raw=n?sum/n:0;swAvg+=(raw-swAvg)*Math.min(1,dt*6);
+  // stop right away when your arms stop
+  swStill=raw<.2?swStill+dt:0;if(swStill>.1)swAvg=0;
+  // back up: lean back while swinging, or swing with hands behind your hips
+  {const hp=camera.position,fw=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);fw.y=0;fw.normalize();
+   if(!leanBase){leanBase=hp.clone()}
+   const lean=-(hp.x-leanBase.x)*fw.x-(hp.z-leanBase.z)*fw.z; // + when head moved backward
+   if(!swBack)leanBase.lerp(hp,Math.min(1,dt*.6)); // slowly follows where you normally sit or stand
+   const hipsBack=n?zs/n:0;
+   swBack=swBack?(lean>.05||hipsBack>.02):(lean>.11||hipsBack>.12);}
+  // two steady speeds (walk / run) instead of a speed that keeps changing
+  const tier=swAvg>1.6?2:swAvg>.35?1:(swAvg>.2&&swingSpd>0?1:0);
+  swingSpd=tier==2?(st.stamina<20?2.4:3.8):tier==1?(st.stamina<20?1.6:2.1):0;
+  if(swBack&&swingSpd>0){swingSpd=1.6;toastOnce('back','Backing up')}
+  if(swingSpd>0&&mag<=.15){
+   // go the way your hands point (look around freely while you walk)
+   const hd=new THREE.Vector3();for(const h of hands){if(!h.gamepad)continue;h.grip.getWorldQuaternion(rq);hd.add(new THREE.Vector3(0,0,-1).applyQuaternion(rq))}
+   hd.y=0;if(hd.lengthSq()<.01)hd.copy(f);hd.normalize();swDir.lerp(hd,Math.min(1,dt*4)).normalize();
+   want.addScaledVector(swDir,swBack?-swingSpd:swingSpd);st.stamina=Math.max(0,st.stamina-.8*dt*swingSpd/2.6)}else swDir.copy(f);
  }
- const pullVel=new THREE.Vector3();
- if(pulling){pullMove.divideScalar(pulling).multiplyScalar(st.stamina<20?1.8:PULL_GAIN);if(pullMove.length()>.35)pullMove.setLength(.35);
-  rig.position.add(pullMove);pullVel.copy(pullMove).divideScalar(Math.max(dt,1e-3));st.stamina=Math.max(0,st.stamina-pullMove.length()*.25)}
  if(mag>.15){const run=mag>.95;const spd=st.stamina<20?1.8:run?4.0:2.6;want.addScaledVector(f,-moveY/mag*spd).addScaledVector(r,moveX/mag*spd);st.stamina=Math.max(0,st.stamina-(run?2.0:.9)*dt)}
  vel.lerp(want,Math.min(1,dt*20)); // near-instant start and stop: less dizzy
  rig.position.addScaledVector(vel,dt);
@@ -558,7 +574,7 @@ function xrUpdate(dt){
  if(headCal==null){if(calT>1.2&&hy>.3){headCal=hy;toast('Height set. Press B any time to measure again.')}}
  else if(hy>headCal+.15)headCal=hy;
  const rigFloor=()=>floorAt(rig.position.x,rig.position.z)-bodyOffset();
- squirrelBody(dt,want.clone().add(pullVel),bodyOffset());
+ squirrelBody(dt,want,bodyOffset());
  if(st.where=='forest'){const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}}
  else{const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}}
 }
