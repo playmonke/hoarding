@@ -80,7 +80,7 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
   <details>
    <summary>How to play in VR</summary>
    <ul>
-    <li><b>Walk:</b> swing your arms. Swing harder to run. Lean back while swinging to back up. The left stick works too.</li>
+    <li><b>Walk:</b> swing your arms. Swing harder to run. The left stick works too, and pulls back to back up.</li>
     <li><b>Turn:</b> flick the right stick.</li>
     <li><b>Jump:</b> A. <b>Climb:</b> walk into a tree trunk and keep going.</li>
     <li><b>Grab food:</b> point the beam at it and pull the trigger. Pull again to stuff your cheeks.</li>
@@ -672,7 +672,7 @@ function xrUpdate(dt){
    const lean=-(hp.x-leanBase.x)*fw.x-(hp.z-leanBase.z)*fw.z; // + when head moved backward
    if(!swBack)leanBase.lerp(hp,Math.min(1,dt*.6)); // slowly follows where you normally sit or stand
    const hipsBack=n?zs/n:0;
-   swBack=swBack?(lean>.05||hipsBack>.02):(lean>.11||hipsBack>.12);}
+   swBack=false;}
   // two steady speeds (walk / run) instead of a speed that keeps changing
   const tier=swAvg>1.6?2:swAvg>.35?1:(swAvg>.2&&swingSpd>0?1:0);
   swingSpd=tier==2?(st.stamina<20?2.4:3.8):tier==1?(st.stamina<20?1.6:2.1):0;
