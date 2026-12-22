@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.5</title>
+<title>Hoarding v0.6</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -53,7 +53,7 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
  <div id="cross"></div>
  <div id="tip"></div>
  <div id="toast"></div>
- <div id="keys" class="pill">WASD move · Shift run · Mouse look · Click grab, or click a jar to sort · B burrow / leave home · E eat at home · M mute</div>
+ <div id="keys" class="pill">WASD move · Shift run · Mouse look · Click grab, or click a jar to sort · Space jump · run into a tree to climb · B burrow / leave home · E eat at home · M mute</div>
 </div>
 <div id="start">
  <div class="box">
@@ -70,7 +70,7 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
   <p style="font-size:14px">Walking: <button id="wswing" class="ghost small">Swing walking</button> <button id="wpaws" class="ghost small">Paw walking</button> <button id="wstick" class="ghost small">Joystick walking</button></p>
   <p><button id="play" disabled>Play on this computer</button></p>
   <div id="vrslot"></div>
-  <p style="font-size:13px;opacity:.75">In VR, swing your arms like you're walking and your squirrel scampers the way you face. Swing faster to go faster. The left stick also moves you. Click the left stick in to switch to Paw walking or Joystick walking. Flick the right stick to turn in quick steps. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B measures your height again (do this if you switch between sitting and standing), X mutes your voice.</p>
+  <p style="font-size:13px;opacity:.75">In VR, swing your arms like you're walking and your squirrel scampers the way you face. Swing faster to go faster. The left stick also moves you. Press A (or swing both arms up) to jump, and run into a tree trunk to climb it. You're a light squirrel, so you can hop from treetop to treetop! Click the left stick in to switch to Paw walking or Joystick walking. Flick the right stick to turn in quick steps. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B measures your height again (do this if you switch between sitting and standing), X mutes your voice.</p>
   <p style="font-size:13px;opacity:.75">To play together: one person makes a room and shares the 4-letter code, the other types it and presses Join. Do this before pressing Enter VR.</p>
  </div>
 </div>
@@ -140,15 +140,16 @@ function seg(a,b,r0,r1,color){
  Q.setFromUnitVectors(UP,d.clone().normalize());S.set((r0+r1)/2,L,(r0+r1)/2);M.compose(a,Q,S);
  trunkInst.setMatrixAt(ti,M);trunkInst.setColorAt(ti,tc.set(color));ti++;
 }
+const trunks=[];
 function tree(x,z,h,r){
- const y0=groundY(x,z);let p=new THREE.Vector3(x,y0-0.3,z);const n=6;let dir=new THREE.Vector3(RS(-.25,.25),1,RS(-.25,.25)).normalize();
+ const y0=groundY(x,z);let p=new THREE.Vector3(x,y0-0.3,z);const n=6;const path=[p.clone()];let dir=new THREE.Vector3(RS(-.25,.25),1,RS(-.25,.25)).normalize();
  const tips=[];
  for(let i=0;i<n;i++){
   const t=i/n;dir.add(new THREE.Vector3(RS(-.22,.22),0,RS(-.22,.22))).normalize();
   const q=p.clone().addScaledVector(dir,h/n);
   seg(p,q,r*(1-t*.6)*(i==0?1.5:1),r*(1-(t+1/n)*.6),i%2?C.trunk:0x4E3220);
   if(i>=3){const bd=new THREE.Vector3(RS(-1,1),RS(.4,.9),RS(-1,1)).normalize();const bq=q.clone().addScaledVector(bd,h*RS(.22,.34));seg(q,bq,r*.32,r*.16,C.trunk);tips.push(bq)}
-  p=q;
+  p=q;path.push(p.clone());
  }
  tips.push(p);
  for(const t of tips){
@@ -159,6 +160,8 @@ function tree(x,z,h,r){
   }
  }
  treeSpots.push({x,z,r});
+ const k=h/16;const perch=tips.map(t=>({x:t.x,z:t.z,r2:Math.pow(2.0*k+.7,2),top:t.y+1.1*k}));
+ trunks.push({x,z,r,path,perch,climbTop:p.y+1.1*k+.15,reach2:Math.pow(h*.6+4,2)});
 }
 for(let i=0;i<75;i++){
  let x=RS(-100,100),z=RS(-100,100);const px=Math.sin(z*0.06)*6;
@@ -370,7 +373,7 @@ function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128)
 
 // ---------- CONTROLS ----------
 const keys={};let yaw=0,pitch=0,locked=false;
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code=='KeyB')toggleHome();if(e.code=='KeyE')eat();if(e.code=='KeyM')toggleMute()});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code=='KeyB')toggleHome();if(e.code=='KeyE')eat();if(e.code=='KeyM')toggleMute();if(e.code=='Space'){e.preventDefault();jumpReq=true}});
 addEventListener('keyup',e=>keys[e.code]=false);
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;$('start').style.display=locked||renderer.xr.isPresenting?'none':'flex';$('play').textContent='Keep playing'});
 addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.0022;pitch=Math.max(-1.3,Math.min(1.3,pitch-e.movementY*.0022))});
@@ -410,7 +413,7 @@ function eat(){
  st.hoard[k]--;st.stamina=Math.min(100,st.stamina+25);refreshJars();save();toast(`Ate a ${FOOD[k].name.toLowerCase()} · stamina +25`);
 }
 function toggleHome(){
- for(const h of (typeof hands!='undefined'?hands:[]))h.anchor=null;if(typeof mvel!='undefined'){mvel.set(0,0,0);vy=0}
+ for(const h of (typeof hands!='undefined'?hands:[]))h.anchor=null;bvy=0;climbing=false;climbT=null;onGround=true;if(typeof mvel!='undefined'){mvel.set(0,0,0);vy=0}
  if(st.where=='forest'){
   st.fpos=[rig.position.x,rig.position.y,rig.position.z];st.fyaw=yaw;st.where='home';forest.visible=false;home.visible=true;
   rig.position.set(0,0,-998.6);yaw=0;scene.fog.far=1e5;scene.fog.near=1e5;
@@ -423,6 +426,41 @@ function toggleHome(){
 }
 // XR controllers
 const hands=[];
+// ---- squirrel body: light gravity, jumping, climbing trees, standing on treetops ----
+const GRAV=4.5,JUMP=4.6,CLIMB=3.6;let bvy=0,climbing=false,onGround=true,jumpReq=false;
+function surfaceAt(x,z,feet){
+ if(st.where!='forest')return 0;let f=groundY(x,z);
+ for(const T of trunks){const dx=x-T.x,dz=z-T.z;if(dx*dx+dz*dz>T.reach2)continue;
+  for(const c of T.perch){const cx=x-c.x,cz=z-c.z;if(cx*cx+cz*cz<c.r2&&feet>=c.top-.6&&c.top>f)f=c.top}}
+ return f;
+}
+function trunkAt(T,y){const P=T.path;if(y<=P[0].y)return P[0];for(let i=1;i<P.length;i++)if(y<=P[i].y){const a=P[i-1],b=P[i],k=(y-a.y)/(b.y-a.y);return {x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k}}return P[P.length-1]}
+let climbT=null,cdx=0,cdz=0,cR=0;
+function squirrelBody(dt,move,off){
+ const pos=rig.position;let feet=pos.y+off;
+ const mv=move.lengthSq()>.0025,ml=Math.sqrt(move.lengthSq())||1;
+ if(climbing&&climbT){
+  // holding on: stay on the trunk; keep climbing unless you push away
+  const away=mv&&(move.x*cdx+move.z*cdz)/ml>.5;
+  if(jumpReq){bvy=JUMP;climbing=false;climbT=null;pos.x+=cdx*.5;pos.z+=cdz*.5;onGround=false;jumpReq=false}
+  else if(away||!mv||feet>climbT.climbTop){climbing=false;climbT=null;bvy=Math.min(bvy,.5)}
+  else{bvy=CLIMB}
+ }else if(st.where=='forest'){
+  for(const T of trunks){const dx=pos.x-T.x,dz=pos.z-T.z;if(dx*dx+dz*dz>64||feet>T.climbTop)continue;
+   const c=trunkAt(T,feet+.5),ex=pos.x-c.x,ez=pos.z-c.z,d=Math.hypot(ex,ez)||1e-4,minR=T.r*1.3+.35;
+   if(d<minR+.25){const tx=ex/d,tz=ez/d;if(d<minR){pos.x=c.x+tx*minR;pos.z=c.z+tz*minR}
+    if(mv&&(move.x*tx+move.z*tz)/ml<-.2&&!jumpReq){climbing=true;climbT=T;cdx=tx;cdz=tz;cR=minR;bvy=CLIMB;toastOnce('climb','Climbing! Keep going to reach the top')}}}
+ }
+ if(jumpReq&&onGround){bvy=JUMP;onGround=false;toastOnce('jump','Wheee! Light squirrel jump')}
+ jumpReq=false;
+ if(!climbing)bvy=Math.max(-5.5,bvy-GRAV*dt);
+ pos.y+=bvy*dt;feet=pos.y+off;
+ if(climbing&&climbT){const c=trunkAt(climbT,feet+.5);pos.x=c.x+cdx*cR;pos.z=c.z+cdz*cR}
+ const fl=surfaceAt(pos.x,pos.z,feet);
+ if(feet<=fl||(onGround&&bvy<=0&&feet-fl<.35)){pos.y=fl-off;if(bvy<0)bvy=0;onGround=true}else onGround=false;
+ return climbing;
+}
+const toasted={};function toastOnce(k,m){if(!toasted[k]){toasted[k]=1;toast(m)}}
 // body height: the ground is set near your hands, standing or sitting
 const HEAD_TARGET=0.8;let headCal=null,calT=0;
 function bodyOffset(){return headCal==null?0.45:Math.max(0,headCal-HEAD_TARGET)}
@@ -445,7 +483,7 @@ const vb=VRButton.createButton(renderer);vb.style.position='static';vb.style.mar
 renderer.xr.addEventListener('sessionstart',()=>{headCal=null;calT=0;$('start').style.display='none';camera.position.set(0,0,0)});
 renderer.xr.addEventListener('sessionend',()=>{camera.position.set(0,1,0);$('start').style.display='flex'});
 const tmpV=new THREE.Vector3(),headPos=new THREE.Vector3();
-const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0,snapHeld=false,swingSpd=0;const swPrev=[new THREE.Vector3(),new THREE.Vector3()],swInv=new THREE.Matrix4();
+const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0,snapHeld=false,swingSpd=0,swJump=false;const swPrev=[new THREE.Vector3(),new THREE.Vector3()],swInv=new THREE.Matrix4();
 function pointAt(h){
  h.ctrl.getWorldPosition(tmpV);h.ctrl.getWorldQuaternion(rq);rd.set(0,0,-1).applyQuaternion(rq);xrRay.set(tmpV,rd);xrRay.far=6;xrRay.camera=camera;
  const pool=st.where=='forest'?items:Object.values(jars).map(j=>j.g);
@@ -459,7 +497,7 @@ function xrUpdate(dt){
  for(const h of hands){
   const gp=h.gamepad;if(!gp)continue;const ax=gp.axes;const sx=ax[2]??0,sy=ax[3]??0;
   if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed;if(gp.buttons[4]?.pressed&&!h.prevX)toggleMute();h.prevX=gp.buttons[4]?.pressed;if(gp.buttons[3]?.pressed&&!h.prevS)setWalk({swing:'paws',paws:'stick',stick:'swing'}[walk],true);h.prevS=gp.buttons[3]?.pressed}
-  else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA)eat();h.prevA=gp.buttons[4]?.pressed;
+  else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA){if(st.where=='home')eat();else jumpReq=true}h.prevA=gp.buttons[4]?.pressed;
    if(gp.buttons[5]?.pressed&&!h.prevB)recalibrate();h.prevB=gp.buttons[5]?.pressed}
   const trig=gp.buttons[0]?.pressed, g=gp.buttons[1]?.pressed;
   h.grip.getWorldPosition(tmpV);
@@ -504,15 +542,16 @@ function xrUpdate(dt){
  const mag=walk!='paws'?Math.hypot(moveX,moveY):0;const want=new THREE.Vector3();
  if(walk=='swing'){
   // swing your arms like walking: faster swings = faster squirrel; you go the way you face
-  let sum=0,n=0;camera.updateMatrixWorld();swInv.copy(camera.matrixWorld).invert();
+  let sum=0,n=0,up=9;camera.updateMatrixWorld();swInv.copy(camera.matrixWorld).invert();
   hands.forEach((h,i)=>{if(!h.gamepad)return;h.grip.getWorldPosition(tmpV);tmpV.applyMatrix4(swInv);
    if(!h.swOk||dt>.25){swPrev[i].copy(tmpV);h.swOk=true;return}const v=tmpV.clone().sub(swPrev[i]).divideScalar(Math.max(dt,1e-3));swPrev[i].copy(tmpV);
-   sum+=Math.min(4,Math.hypot(v.y,v.z));n++});
-  const raw=n?sum/n:0;const target=raw>.25?Math.min(3.0,.8+(raw-.25)*1.6):0;
+   sum+=Math.min(5,Math.hypot(v.y,v.z));n++;up=Math.min(up,v.y)});
+  if(n==2&&up>2.2&&!swJump){jumpReq=true;swJump=true}if(up<.8)swJump=false;
+  const raw=n?sum/n:0;const target=raw>.18?Math.min(4.8,1.3+(raw-.18)*2.6):0;
   swingSpd+=(target-swingSpd)*Math.min(1,dt*(target>swingSpd?5:9));
   if(swingSpd>.05&&mag<=.15){want.addScaledVector(f,swingSpd);st.stamina=Math.max(0,st.stamina-.8*dt*swingSpd/1.7)}
  }
- if(mag>.15){const run=mag>.95;const spd=(st.stamina<20?1.1:run?2.8:1.7)*Math.min(1,(mag-.15)/.7);want.addScaledVector(f,-moveY/mag*spd).addScaledVector(r,moveX/mag*spd);st.stamina=Math.max(0,st.stamina-(run?2.0:.9)*dt)}
+ if(mag>.15){const run=mag>.95;const spd=(st.stamina<20?1.8:run?4.4:2.8)*Math.min(1,(mag-.15)/.7);want.addScaledVector(f,-moveY/mag*spd).addScaledVector(r,moveX/mag*spd);st.stamina=Math.max(0,st.stamina-(run?2.0:.9)*dt)}
  vel.lerp(want,Math.min(1,dt*(want.lengthSq()?(walk=='swing'?10:8):12)));
  rig.position.addScaledVector(vel,dt);
  const floorAt=(x,z)=>(st.where=='forest'?groundY(x,z):0);
@@ -544,13 +583,13 @@ function xrUpdate(dt){
    if(push.lengthSq()>1e-6)st.stamina=Math.max(0,st.stamina-.6*dt);
   }else{
    rig.position.x+=mvel.x*dt;rig.position.z+=mvel.z*dt;
-   vy-=9.8*dt;rig.position.y+=vy*dt;
+   vy-=GRAV*dt;rig.position.y+=vy*dt;
    const fr=airborne?.6:4;mvel.x*=Math.max(0,1-fr*dt);mvel.z*=Math.max(0,1-fr*dt);
   }
   const f0=rigFloor();
   if(rig.position.y<=f0){rig.position.y=f0;if(!touching){vy=0;mvel.y=0}airborne=false}else if(!touching)airborne=rig.position.y>f0+.05;
   if(rig.position.y>f0+2.5)rig.position.y=f0+2.5;
- }else{mvel.set(0,0,0);vy=0;for(const h of hands)h.anchor=null;rig.position.y=rigFloor()}
+ }else{mvel.set(0,0,0);vy=0;for(const h of hands)h.anchor=null;squirrelBody(dt,want,bodyOffset())}
  if(st.where=='forest'){const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}}
  else{const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}}
 }
@@ -778,7 +817,7 @@ function frame(){
   const mv=new THREE.Vector3();if(keys.KeyW)mv.add(f);if(keys.KeyS)mv.sub(f);if(keys.KeyD)mv.add(r);if(keys.KeyA)mv.sub(r);
   if(mv.lengthSq()){mv.normalize();const run=keys.ShiftLeft||keys.ShiftRight;const sp=(st.stamina<20?1.6:run?5.5:3.2)*dt;rig.position.addScaledVector(mv,sp);st.stamina=Math.max(0,st.stamina-(run?2.4:1.0)*dt)}
   if(st.where=='home'){const d=Math.hypot(rig.position.x,rig.position.z+1000-1000);const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}}
-  else{const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}rig.position.y=groundY(rig.position.x,rig.position.z)}
+  else{const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}squirrelBody(dt,mv,0)}
   const tg=lookTarget();const tip=$('tip');
   if(tg||(st.where=='home'&&current)){tip.style.display='block';if(!tg){tip.textContent=`${FOOD[current.userData.kind].name} · look at its jar and click`;}else tip.textContent=st.where=='forest'?`${FOOD[tg.userData.kind].name} · ${FOOD[tg.userData.kind].rar} · click to stuff in your cheeks`:(current?`Click to put the ${FOOD[current.userData.kind].name.toLowerCase()} in the ${jars[Object.keys(jars).find(k=>jars[k].g===tg)].name} jar`:jars[Object.keys(jars).find(k=>jars[k].g===tg)].name+' jar')}else tip.style.display='none';
  }
