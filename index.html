@@ -17,6 +17,7 @@ canvas{display:block}
 <body>
 <style>
 #hud{position:fixed;inset:0;pointer-events:none}
+body:has(#start:not([style*="none"])) #hud{visibility:hidden}
 #top{position:absolute;left:16px;top:16px;display:flex;gap:10px;flex-wrap:wrap}
 .pill{background:var(--card);border-radius:14px;padding:8px 12px;backdrop-filter:blur(6px)}
 #cheeks{display:flex;gap:3px;margin-top:4px}
@@ -28,14 +29,21 @@ canvas{display:block}
 #tip{position:absolute;left:50%;top:calc(50% + 22px);transform:translateX(-50%);background:var(--card);padding:6px 12px;border-radius:12px;white-space:nowrap;display:none}
 #toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:var(--card);padding:10px 16px;border-radius:14px;opacity:0;transition:opacity .3s}
 #keys{position:absolute;right:16px;bottom:16px;max-width:300px;font-size:13px}
-#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,rgba(232,168,72,.35),rgba(20,12,6,.92));pointer-events:auto}
-#start .box{max-width:460px;text-align:center;padding:24px}
-#start h1{font-family:Fraunces,serif;font-size:52px;line-height:1.05;margin:0 0 8px}
+#start{position:fixed;inset:0;z-index:20;overflow-y:auto;display:flex;padding:18px 0;box-sizing:border-box;background:radial-gradient(circle at 50% 35%,rgba(232,168,72,.3),rgba(20,12,6,.96));pointer-events:auto}
+#start .box{width:min(480px,calc(100% - 32px));margin:auto;text-align:center;padding:26px 24px 22px;background:rgba(30,19,10,.78);border:1px solid rgba(246,235,214,.14);border-radius:24px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+#start .sec{font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.6;margin:18px 0 8px}
+#start .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center}
+#start details{margin-top:16px;text-align:left;font-size:14px;background:rgba(246,235,214,.06);border-radius:14px;padding:10px 14px}
+#start summary{cursor:pointer;font-weight:700;list-style-position:inside}
+#start details ul{margin:8px 0 4px;padding-left:18px;line-height:1.45}
+#start details li{margin:3px 0}
+#vrslot button{position:static!important;left:auto!important;bottom:auto!important;width:auto!important;min-width:200px;margin:0!important}
+#start h1{font-family:Fraunces,serif;font-size:46px;line-height:1.05;margin:0 0 6px}
 #start p{margin:6px 0}
 button{font:inherit;font-weight:800;border:0;border-radius:14px;padding:12px 22px;min-height:44px;background:var(--acc);color:#2A1A0E;cursor:pointer}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #load{font-size:13px;opacity:.8}
-#vrslot{margin-top:12px}
+#vrslot{margin:0}
 input{font:inherit;font-weight:700;border:0;border-radius:12px;padding:11px 14px;min-height:44px;background:rgba(246,235,214,.92);color:#2A1A0E;width:240px}
 button.ghost{background:rgba(246,235,214,.16);color:var(--ink);border:2px solid rgba(246,235,214,.35)}
 button.small{padding:8px 14px;min-height:36px;font-size:13px}
@@ -59,18 +67,35 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
  <div class="box">
   <h1>Hoarding</h1>
   <p>Forage the autumn woods. Stuff your cheeks. Take it home and sort your hoard.</p>
-  <p id="load">Loading the forest…</p>
+  <p id="load" style="font-size:14px;opacity:.8">Loading the forest…</p>
+  <div class="row" style="margin-top:12px"><div id="vrslot"></div><button id="play" disabled>Play on this computer</button></div>
   <div id="roombox">
+   <div class="sec">Play together</div>
    <p><input id="pname" maxlength="12" placeholder="Your squirrel name" aria-label="Your squirrel name"></p>
-   <p><button id="mkroom" class="ghost">Make a room</button></p>
-   <p style="display:flex;gap:8px;justify-content:center"><input id="pcode" maxlength="4" placeholder="CODE" aria-label="Room code" style="width:110px;text-transform:uppercase;text-align:center;letter-spacing:4px"><button id="join" class="ghost">Join</button></p>
-   <p id="netstatus" role="status" aria-live="polite" style="font-size:14px;min-height:20px"></p>
+   <div class="row"><button id="mkroom" class="ghost">Make a room</button><span style="opacity:.6">or</span><input id="pcode" maxlength="4" placeholder="CODE" aria-label="Room code" style="width:110px;text-transform:uppercase;text-align:center;letter-spacing:4px"><button id="join" class="ghost">Join</button></div>
+   <p id="netstatus" role="status" aria-live="polite" style="font-size:14px;min-height:20px;margin-top:8px"></p>
    <p><button id="hearme" class="ghost small" style="display:none">Hear my squirrel voice</button></p>
+   <p style="font-size:13px;opacity:.7;margin:0">One person makes a room and shares the code. The other types it and presses Join. Do this before Enter VR.</p>
   </div>
-  <p><button id="play" disabled>Play on this computer</button></p>
-  <div id="vrslot"></div>
-  <p style="font-size:13px;opacity:.75">In VR, swing your arms like you're walking and your squirrel scampers the way you face. Swing faster to run. Lean back while you swing (or swing with your hands behind your hips) to back up. The left stick also moves you. Press A (or swing both arms up) to jump, and run into a tree trunk to climb it. Hop from treetop to treetop! Flick the right stick to turn in quick steps. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B measures your height again (do this if you switch between sitting and standing), X mutes your voice.</p>
-  <p style="font-size:13px;opacity:.75">To play together: one person makes a room and shares the 4-letter code, the other types it and presses Join. Do this before pressing Enter VR.</p>
+  <details>
+   <summary>How to play in VR</summary>
+   <ul>
+    <li><b>Walk:</b> swing your arms. Swing harder to run. Lean back while swinging to back up. The left stick works too.</li>
+    <li><b>Turn:</b> flick the right stick.</li>
+    <li><b>Jump:</b> A. <b>Climb:</b> walk into a tree trunk and keep going.</li>
+    <li><b>Grab food:</b> point the beam at it and pull the trigger. Pull again to stuff your cheeks.</li>
+    <li><b>Go home:</b> Y. At home, point at the right jar and pull the trigger. A eats.</li>
+    <li><b>B</b> re-measures your height if you switch between sitting and standing. <b>X</b> mutes your voice.</li>
+   </ul>
+  </details>
+  <details>
+   <summary>How to play on a computer</summary>
+   <ul>
+    <li>WASD to move, Shift to run, mouse to look, Space to jump.</li>
+    <li>Click food to grab it. At home, click the right jar.</li>
+    <li>B goes home or back out, E eats at home, M mutes.</li>
+   </ul>
+  </details>
  </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
