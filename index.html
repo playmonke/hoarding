@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.6</title>
+<title>Hoarding v0.7</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -67,10 +67,10 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
    <p id="netstatus" role="status" aria-live="polite" style="font-size:14px;min-height:20px"></p>
    <p><button id="hearme" class="ghost small" style="display:none">Hear my squirrel voice</button></p>
   </div>
-  <p style="font-size:14px">Walking: <button id="wswing" class="ghost small">Swing walking</button> <button id="wpaws" class="ghost small">Paw walking</button> <button id="wstick" class="ghost small">Joystick walking</button></p>
+  <p style="font-size:14px">Walking: <button id="wswing" class="ghost small">Swing walking</button> <button id="wstick" class="ghost small">Joystick walking</button></p>
   <p><button id="play" disabled>Play on this computer</button></p>
   <div id="vrslot"></div>
-  <p style="font-size:13px;opacity:.75">In VR, swing your arms like you're walking and your squirrel scampers the way you face. Swing faster to go faster. The left stick also moves you. Press A (or swing both arms up) to jump, and run into a tree trunk to climb it. You're a light squirrel, so you can hop from treetop to treetop! Click the left stick in to switch to Paw walking or Joystick walking. Flick the right stick to turn in quick steps. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B measures your height again (do this if you switch between sitting and standing), X mutes your voice.</p>
+  <p style="font-size:13px;opacity:.75">In VR, swing your arms like you're walking and your squirrel scampers the way you face. Swing faster to go faster. The left stick also moves you. Press A (or swing both arms up) to jump, and run into a tree trunk to climb it. Hop from treetop to treetop! Click the left stick in to switch between Swing walking and Joystick walking. Flick the right stick to turn in quick steps. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B measures your height again (do this if you switch between sitting and standing), X mutes your voice.</p>
   <p style="font-size:13px;opacity:.75">To play together: one person makes a room and shares the 4-letter code, the other types it and presses Join. Do this before pressing Enter VR.</p>
  </div>
 </div>
@@ -369,7 +369,7 @@ function hud(){
 // VR wrist HUD
 const wc=document.createElement('canvas');wc.width=256;wc.height=128;const wctx=wc.getContext('2d');const wTex=new THREE.CanvasTexture(wc);wTex.colorSpace=THREE.SRGBColorSpace;
 const wrist=new THREE.Mesh(new THREE.PlaneGeometry(.12,.06),new THREE.MeshBasicMaterial({map:wTex,transparent:true}));
-function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.font='bold 17px sans-serif';wctx.fillText({swing:'Swing walking',paws:'Paw walking',stick:'Stick walking'}[walk],14,124);if(NET.on)wctx.fillText(NET.code+' · '+(Object.keys(NET.players).length+1)+' here'+(NET.stream?(NET.muted?' · muted':' · mic on'):''),118,124);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
+function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.font='bold 17px sans-serif';wctx.fillText({swing:'Swing walking',stick:'Stick walking'}[walk],14,124);if(NET.on)wctx.fillText(NET.code+' · '+(Object.keys(NET.players).length+1)+' here'+(NET.stream?(NET.muted?' · muted':' · mic on'):''),118,124);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
 
 // ---------- CONTROLS ----------
 const keys={};let yaw=0,pitch=0,locked=false;
@@ -427,7 +427,7 @@ function toggleHome(){
 // XR controllers
 const hands=[];
 // ---- squirrel body: light gravity, jumping, climbing trees, standing on treetops ----
-const GRAV=4.5,JUMP=4.6,CLIMB=3.6;let bvy=0,climbing=false,onGround=true,jumpReq=false;
+const GRAV=7.5,JUMP=5.2,CLIMB=3.0;let bvy=0,climbing=false,onGround=true,jumpReq=false;
 function surfaceAt(x,z,feet){
  if(st.where!='forest')return 0;let f=groundY(x,z);
  for(const T of trunks){const dx=x-T.x,dz=z-T.z;if(dx*dx+dz*dz>T.reach2)continue;
@@ -451,9 +451,9 @@ function squirrelBody(dt,move,off){
    if(d<minR+.25){const tx=ex/d,tz=ez/d;if(d<minR){pos.x=c.x+tx*minR;pos.z=c.z+tz*minR}
     if(mv&&(move.x*tx+move.z*tz)/ml<-.2&&!jumpReq){climbing=true;climbT=T;cdx=tx;cdz=tz;cR=minR;bvy=CLIMB;toastOnce('climb','Climbing! Keep going to reach the top')}}}
  }
- if(jumpReq&&onGround){bvy=JUMP;onGround=false;toastOnce('jump','Wheee! Light squirrel jump')}
+ if(jumpReq&&onGround){bvy=JUMP;onGround=false;toastOnce('jump','Jump!')}
  jumpReq=false;
- if(!climbing)bvy=Math.max(-5.5,bvy-GRAV*dt);
+ if(!climbing)bvy=Math.max(-7,bvy-GRAV*dt);
  pos.y+=bvy*dt;feet=pos.y+off;
  if(climbing&&climbT){const c=trunkAt(climbT,feet+.5);pos.x=c.x+cdx*cR;pos.z=c.z+cdz*cR}
  const fl=surfaceAt(pos.x,pos.z,feet);
@@ -465,10 +465,10 @@ const toasted={};function toastOnce(k,m){if(!toasted[k]){toasted[k]=1;toast(m)}}
 const HEAD_TARGET=0.8;let headCal=null,calT=0;
 function bodyOffset(){return headCal==null?0.45:Math.max(0,headCal-HEAD_TARGET)}
 function recalibrate(){headCal=null;calT=0;toast('Stand or sit how you play… measuring')}
-let walk='swing';try{const w=localStorage.getItem('hoarding-walk2');if(w=='paws'||w=='stick'||w=='swing')walk=w}catch(e){}
-const WALKS={swing:'Swing walking: swing your arms to go',paws:'Paw walking: push the ground with your paws',stick:'Joystick walking: left stick moves'};
-function setWalk(w,say){walk=w;try{localStorage.setItem('hoarding-walk2',w)}catch(e){}for(const k of ['swing','paws','stick'])$('w'+k).classList.toggle('sel',w==k);if(say)toast(WALKS[w])}
-$('wswing').onclick=()=>setWalk('swing');$('wpaws').onclick=()=>setWalk('paws');$('wstick').onclick=()=>setWalk('stick');setWalk(walk);
+let walk='swing';try{const w=localStorage.getItem('hoarding-walk2');if(w=='stick'||w=='swing')walk=w}catch(e){}
+const WALKS={swing:'Swing walking: swing your arms to go',stick:'Joystick walking: left stick moves'};
+function setWalk(w,say){walk=w;try{localStorage.setItem('hoarding-walk2',w)}catch(e){}for(const k of ['swing','stick'])$('w'+k).classList.toggle('sel',w==k);if(say)toast(WALKS[w])}
+$('wswing').onclick=()=>setWalk('swing');$('wstick').onclick=()=>setWalk('stick');setWalk(walk);
 let vy=0,airborne=false;const mvel=new THREE.Vector3();
 const rayMat=new THREE.LineBasicMaterial({color:0xFFE6A8,transparent:true,opacity:.6});
 for(let i=0;i<2;i++){
@@ -483,7 +483,7 @@ const vb=VRButton.createButton(renderer);vb.style.position='static';vb.style.mar
 renderer.xr.addEventListener('sessionstart',()=>{headCal=null;calT=0;$('start').style.display='none';camera.position.set(0,0,0)});
 renderer.xr.addEventListener('sessionend',()=>{camera.position.set(0,1,0);$('start').style.display='flex'});
 const tmpV=new THREE.Vector3(),headPos=new THREE.Vector3();
-const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0,snapHeld=false,swingSpd=0,swJump=false;const swPrev=[new THREE.Vector3(),new THREE.Vector3()],swInv=new THREE.Matrix4();
+const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0,snapHeld=false,swingSpd=0,swJump=false,swAvg=0,swStill=0;const swDir=new THREE.Vector3(0,0,-1);const swPrev=[new THREE.Vector3(),new THREE.Vector3()],swInv=new THREE.Matrix4();
 function pointAt(h){
  h.ctrl.getWorldPosition(tmpV);h.ctrl.getWorldQuaternion(rq);rd.set(0,0,-1).applyQuaternion(rq);xrRay.set(tmpV,rd);xrRay.far=6;xrRay.camera=camera;
  const pool=st.where=='forest'?items:Object.values(jars).map(j=>j.g);
@@ -496,7 +496,7 @@ function xrUpdate(dt){
  let moveX=0,moveY=0,turn=0;
  for(const h of hands){
   const gp=h.gamepad;if(!gp)continue;const ax=gp.axes;const sx=ax[2]??0,sy=ax[3]??0;
-  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed;if(gp.buttons[4]?.pressed&&!h.prevX)toggleMute();h.prevX=gp.buttons[4]?.pressed;if(gp.buttons[3]?.pressed&&!h.prevS)setWalk({swing:'paws',paws:'stick',stick:'swing'}[walk],true);h.prevS=gp.buttons[3]?.pressed}
+  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed;if(gp.buttons[4]?.pressed&&!h.prevX)toggleMute();h.prevX=gp.buttons[4]?.pressed;if(gp.buttons[3]?.pressed&&!h.prevS)setWalk(walk=='swing'?'stick':'swing',true);h.prevS=gp.buttons[3]?.pressed}
   else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA){if(st.where=='home')eat();else jumpReq=true}h.prevA=gp.buttons[4]?.pressed;
    if(gp.buttons[5]?.pressed&&!h.prevB)recalibrate();h.prevB=gp.buttons[5]?.pressed}
   const trig=gp.buttons[0]?.pressed, g=gp.buttons[1]?.pressed;
@@ -539,20 +539,29 @@ function xrUpdate(dt){
  else if(Math.abs(turn)<.3)snapHeld=false;
  // gentle smooth move with acceleration
  const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const r=new THREE.Vector3().crossVectors(f,UP);
- const mag=walk!='paws'?Math.hypot(moveX,moveY):0;const want=new THREE.Vector3();
+ const mag=Math.hypot(moveX,moveY);const want=new THREE.Vector3();
  if(walk=='swing'){
   // swing your arms like walking: faster swings = faster squirrel; you go the way you face
   let sum=0,n=0,up=9;camera.updateMatrixWorld();swInv.copy(camera.matrixWorld).invert();
   hands.forEach((h,i)=>{if(!h.gamepad)return;h.grip.getWorldPosition(tmpV);tmpV.applyMatrix4(swInv);
-   if(!h.swOk||dt>.25){swPrev[i].copy(tmpV);h.swOk=true;return}const v=tmpV.clone().sub(swPrev[i]).divideScalar(Math.max(dt,1e-3));swPrev[i].copy(tmpV);
+   h.swT=(h.swT||0)+dt;if(!h.swOk||dt>.25||h.swT<.6){swPrev[i].copy(tmpV);h.swOk=true;return}const v=tmpV.clone().sub(swPrev[i]).divideScalar(Math.max(dt,1e-3));swPrev[i].copy(tmpV);
    sum+=Math.min(5,Math.hypot(v.y,v.z));n++;up=Math.min(up,v.y)});
   if(n==2&&up>2.2&&!swJump){jumpReq=true;swJump=true}if(up<.8)swJump=false;
-  const raw=n?sum/n:0;const target=raw>.18?Math.min(4.8,1.3+(raw-.18)*2.6):0;
-  swingSpd+=(target-swingSpd)*Math.min(1,dt*(target>swingSpd?5:9));
-  if(swingSpd>.05&&mag<=.15){want.addScaledVector(f,swingSpd);st.stamina=Math.max(0,st.stamina-.8*dt*swingSpd/1.7)}
+  // average swing over a short moment so speed doesn't wobble
+  const raw=n?sum/n:0;swAvg+=(raw-swAvg)*Math.min(1,dt*6);
+  // stop right away when your arms stop
+  swStill=raw<.2?swStill+dt:0;if(swStill>.18)swAvg=0;
+  // two steady speeds (walk / run) instead of a speed that keeps changing
+  const tier=swAvg>1.6?2:swAvg>.35?1:(swAvg>.2&&swingSpd>0?1:0);
+  swingSpd=tier==2?(st.stamina<20?2.4:4.0):tier==1?(st.stamina<20?1.8:2.6):0;
+  if(swingSpd>0&&mag<=.15){
+   // go the way your hands point (look around freely while you walk)
+   const hd=new THREE.Vector3();for(const h of hands){if(!h.gamepad)continue;h.grip.getWorldQuaternion(rq);hd.add(new THREE.Vector3(0,0,-1).applyQuaternion(rq))}
+   hd.y=0;if(hd.lengthSq()<.01)hd.copy(f);hd.normalize();swDir.lerp(hd,Math.min(1,dt*4)).normalize();
+   want.addScaledVector(swDir,swingSpd);st.stamina=Math.max(0,st.stamina-.8*dt*swingSpd/2.6)}else swDir.copy(f);
  }
- if(mag>.15){const run=mag>.95;const spd=(st.stamina<20?1.8:run?4.4:2.8)*Math.min(1,(mag-.15)/.7);want.addScaledVector(f,-moveY/mag*spd).addScaledVector(r,moveX/mag*spd);st.stamina=Math.max(0,st.stamina-(run?2.0:.9)*dt)}
- vel.lerp(want,Math.min(1,dt*(want.lengthSq()?(walk=='swing'?10:8):12)));
+ if(mag>.15){const run=mag>.95;const spd=st.stamina<20?1.8:run?4.0:2.6;want.addScaledVector(f,-moveY/mag*spd).addScaledVector(r,moveX/mag*spd);st.stamina=Math.max(0,st.stamina-(run?2.0:.9)*dt)}
+ vel.lerp(want,Math.min(1,dt*20)); // near-instant start and stop: less dizzy
  rig.position.addScaledVector(vel,dt);
  const floorAt=(x,z)=>(st.where=='forest'?groundY(x,z):0);
  // measure head height (in the headset's own space) after a moment, and re-measure if you stand up taller
@@ -560,36 +569,7 @@ function xrUpdate(dt){
  if(headCal==null){if(calT>1.2&&hy>.3){headCal=hy;toast('Height set. Press B any time to measure again.')}}
  else if(hy>headCal+.15)headCal=hy;
  const rigFloor=()=>floorAt(rig.position.x,rig.position.z)-bodyOffset();
- if(walk=='paws'){
-  // paw walking: a paw pressed on the ground stays put, and your body moves the other way
-  let touching=0;const push=new THREE.Vector3();
-  for(const h of hands){
-   if(!h.gamepad)continue;h.grip.getWorldPosition(tmpV);
-   h.hv.copy(tmpV).sub(h.last).divideScalar(Math.max(dt,1e-3));h.last.copy(tmpV);
-   const fl=floorAt(tmpV.x,tmpV.z)+.03;
-   if(tmpV.y<=fl){
-    if(!h.anchor){h.anchor=tmpV.clone();h.anchor.y=fl;try{h.gamepad.hapticActuators?.[0]?.pulse(.25,30)}catch(e){}}
-    push.add(h.anchor.clone().sub(tmpV));touching++;
-   }else if(h.anchor&&tmpV.y>fl+.06)h.anchor=null;
-  }
-  if(touching){
-   push.divideScalar(touching);
-   const lim=.25;if(push.length()>lim)push.setLength(lim);
-   rig.position.add(push);
-   for(const h of hands){if(h.anchor){h.grip.getWorldPosition(tmpV);h.last.copy(tmpV)}}
-   // momentum from the push, so you glide a little after letting go
-   const sp=push.clone().divideScalar(Math.max(dt,1e-3));mvel.lerp(sp,.5);if(mvel.length()>6)mvel.setLength(6);
-   vy=Math.max(0,mvel.y);airborne=false;
-   if(push.lengthSq()>1e-6)st.stamina=Math.max(0,st.stamina-.6*dt);
-  }else{
-   rig.position.x+=mvel.x*dt;rig.position.z+=mvel.z*dt;
-   vy-=GRAV*dt;rig.position.y+=vy*dt;
-   const fr=airborne?.6:4;mvel.x*=Math.max(0,1-fr*dt);mvel.z*=Math.max(0,1-fr*dt);
-  }
-  const f0=rigFloor();
-  if(rig.position.y<=f0){rig.position.y=f0;if(!touching){vy=0;mvel.y=0}airborne=false}else if(!touching)airborne=rig.position.y>f0+.05;
-  if(rig.position.y>f0+2.5)rig.position.y=f0+2.5;
- }else{mvel.set(0,0,0);vy=0;for(const h of hands)h.anchor=null;squirrelBody(dt,want,bodyOffset())}
+ squirrelBody(dt,want,bodyOffset());
  if(st.where=='forest'){const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}}
  else{const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}}
 }
