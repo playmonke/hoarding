@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.7.1</title>
+<title>Hoarding v0.8</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -67,10 +67,9 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
    <p id="netstatus" role="status" aria-live="polite" style="font-size:14px;min-height:20px"></p>
    <p><button id="hearme" class="ghost small" style="display:none">Hear my squirrel voice</button></p>
   </div>
-  <p style="font-size:14px">Walking: <button id="wswing" class="ghost small">Swing walking</button> <button id="wstick" class="ghost small">Joystick walking</button></p>
   <p><button id="play" disabled>Play on this computer</button></p>
   <div id="vrslot"></div>
-  <p style="font-size:13px;opacity:.75">In VR, swing your arms like you're walking and your squirrel scampers the way you face. Swing faster to run. Swing with your hands behind your hips to back up. The left stick also moves you. Press A (or swing both arms up) to jump, and run into a tree trunk to climb it. Hop from treetop to treetop! Click the left stick in to switch between Swing walking and Joystick walking. Flick the right stick to turn in quick steps. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B measures your height again (do this if you switch between sitting and standing), X mutes your voice.</p>
+  <p style="font-size:13px;opacity:.75">In VR, swing your arms like you're walking and your squirrel scampers the way you face. Swing faster to run. Lean back while you swing (or swing with your hands behind your hips) to back up. The left stick also moves you. Press A (or swing both arms up) to jump, and run into a tree trunk to climb it. Hop from treetop to treetop! Flick the right stick to turn in quick steps. Point at food and pull the trigger to bring it to your paw, then pull again to stuff your cheeks. At home, food comes out of your basket one at a time: point at its jar and pull the trigger. Y goes home or back out, A eats, B measures your height again (do this if you switch between sitting and standing), X mutes your voice.</p>
   <p style="font-size:13px;opacity:.75">To play together: one person makes a room and shares the 4-letter code, the other types it and presses Join. Do this before pressing Enter VR.</p>
  </div>
 </div>
@@ -369,7 +368,7 @@ function hud(){
 // VR wrist HUD
 const wc=document.createElement('canvas');wc.width=256;wc.height=128;const wctx=wc.getContext('2d');const wTex=new THREE.CanvasTexture(wc);wTex.colorSpace=THREE.SRGBColorSpace;
 const wrist=new THREE.Mesh(new THREE.PlaneGeometry(.12,.06),new THREE.MeshBasicMaterial({map:wTex,transparent:true}));
-function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.font='bold 17px sans-serif';wctx.fillText({swing:'Swing walking',stick:'Stick walking'}[walk],14,124);if(NET.on)wctx.fillText(NET.code+' · '+(Object.keys(NET.players).length+1)+' here'+(NET.stream?(NET.muted?' · muted':' · mic on'):''),118,124);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
+function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.font='bold 17px sans-serif';if(NET.on)wctx.fillText(NET.code+' · '+(Object.keys(NET.players).length+1)+' here'+(NET.stream?(NET.muted?' · muted':' · mic on'):''),118,124);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
 
 // ---------- CONTROLS ----------
 const keys={};let yaw=0,pitch=0,locked=false;
@@ -465,10 +464,8 @@ const toasted={};function toastOnce(k,m){if(!toasted[k]){toasted[k]=1;toast(m)}}
 const HEAD_TARGET=0.8;let headCal=null,calT=0;
 function bodyOffset(){return headCal==null?0.45:Math.max(0,headCal-HEAD_TARGET)}
 function recalibrate(){headCal=null;calT=0;toast('Stand or sit how you play… measuring')}
-let walk='swing';try{const w=localStorage.getItem('hoarding-walk2');if(w=='stick'||w=='swing')walk=w}catch(e){}
-const WALKS={swing:'Swing walking: swing your arms to go',stick:'Joystick walking: left stick moves'};
-function setWalk(w,say){walk=w;try{localStorage.setItem('hoarding-walk2',w)}catch(e){}for(const k of ['swing','stick'])$('w'+k).classList.toggle('sel',w==k);if(say)toast(WALKS[w])}
-$('wswing').onclick=()=>setWalk('swing');$('wstick').onclick=()=>setWalk('stick');setWalk(walk);
+const walk='swing';
+
 let vy=0,airborne=false;const mvel=new THREE.Vector3();
 const rayMat=new THREE.LineBasicMaterial({color:0xFFE6A8,transparent:true,opacity:.6});
 for(let i=0;i<2;i++){
@@ -480,10 +477,10 @@ for(let i=0;i<2;i++){
  grip.addEventListener('connected',e=>{h.hand=e.data.handedness;h.gamepad=e.data.gamepad;if(h.hand=='left'){grip.add(wrist);wrist.position.set(0,.05,.05);wrist.rotation.x=-1.0}});
 }
 const vb=VRButton.createButton(renderer);vb.style.position='static';vb.style.margin='0 auto';$('vrslot').appendChild(vb);
-renderer.xr.addEventListener('sessionstart',()=>{headCal=null;calT=0;$('start').style.display='none';camera.position.set(0,0,0)});
+renderer.xr.addEventListener('sessionstart',()=>{headCal=null;calT=0;leanBase=null;$('start').style.display='none';camera.position.set(0,0,0)});
 renderer.xr.addEventListener('sessionend',()=>{camera.position.set(0,1,0);$('start').style.display='flex'});
 const tmpV=new THREE.Vector3(),headPos=new THREE.Vector3();
-const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0,snapHeld=false,swingSpd=0,swJump=false,swAvg=0,swStill=0,swBack=false;const swDir=new THREE.Vector3(0,0,-1);const swPrev=[new THREE.Vector3(),new THREE.Vector3()],swInv=new THREE.Matrix4();
+const xrRay=new THREE.Raycaster(),rq=new THREE.Quaternion(),rd=new THREE.Vector3();let vel=new THREE.Vector3(),turnVel=0,snapHeld=false,swingSpd=0,swJump=false,swAvg=0,swStill=0,swBack=false,leanBase=null;const swDir=new THREE.Vector3(0,0,-1);const swPrev=[new THREE.Vector3(),new THREE.Vector3()],swInv=new THREE.Matrix4();
 function pointAt(h){
  h.ctrl.getWorldPosition(tmpV);h.ctrl.getWorldQuaternion(rq);rd.set(0,0,-1).applyQuaternion(rq);xrRay.set(tmpV,rd);xrRay.far=6;xrRay.camera=camera;
  const pool=st.where=='forest'?items:Object.values(jars).map(j=>j.g);
@@ -496,7 +493,7 @@ function xrUpdate(dt){
  let moveX=0,moveY=0,turn=0;
  for(const h of hands){
   const gp=h.gamepad;if(!gp)continue;const ax=gp.axes;const sx=ax[2]??0,sy=ax[3]??0;
-  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed;if(gp.buttons[4]?.pressed&&!h.prevX)toggleMute();h.prevX=gp.buttons[4]?.pressed;if(gp.buttons[3]?.pressed&&!h.prevS)setWalk(walk=='swing'?'stick':'swing',true);h.prevS=gp.buttons[3]?.pressed}
+  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed;if(gp.buttons[4]?.pressed&&!h.prevX)toggleMute();h.prevX=gp.buttons[4]?.pressed}
   else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA){if(st.where=='home')eat();else jumpReq=true}h.prevA=gp.buttons[4]?.pressed;
    if(gp.buttons[5]?.pressed&&!h.prevB)recalibrate();h.prevB=gp.buttons[5]?.pressed}
   const trig=gp.buttons[0]?.pressed, g=gp.buttons[1]?.pressed;
@@ -551,8 +548,13 @@ function xrUpdate(dt){
   const raw=n?sum/n:0;swAvg+=(raw-swAvg)*Math.min(1,dt*6);
   // stop right away when your arms stop
   swStill=raw<.2?swStill+dt:0;if(swStill>.1)swAvg=0;
-  // hands swinging behind your hips = back up
-  if(n){const z=zs/n;swBack=swBack?z>.02:z>.12}
+  // back up: lean back while swinging, or swing with hands behind your hips
+  {const hp=camera.position,fw=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);fw.y=0;fw.normalize();
+   if(!leanBase){leanBase=hp.clone()}
+   const lean=-(hp.x-leanBase.x)*fw.x-(hp.z-leanBase.z)*fw.z; // + when head moved backward
+   if(!swBack)leanBase.lerp(hp,Math.min(1,dt*.6)); // slowly follows where you normally sit or stand
+   const hipsBack=n?zs/n:0;
+   swBack=swBack?(lean>.05||hipsBack>.02):(lean>.11||hipsBack>.12);}
   // two steady speeds (walk / run) instead of a speed that keeps changing
   const tier=swAvg>1.6?2:swAvg>.35?1:(swAvg>.2&&swingSpd>0?1:0);
   swingSpd=tier==2?(st.stamina<20?2.4:3.8):tier==1?(st.stamina<20?1.6:2.1):0;
