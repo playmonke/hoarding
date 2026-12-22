@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.13</title>
+<title>Hoarding v0.14</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -56,12 +56,13 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
   <div class="pill"><div>Cheeks <span id="cn">0</span>/10</div><div id="cheeks"></div></div>
   <div class="pill"><div>Stamina</div><div id="stam"><b></b></div></div>
   <div class="pill" id="stashpill"><div>Hoard <span id="hoard">0</span></div></div>
+  <div class="pill" id="coinpill">50 🌰</div>
   <div class="pill" id="roompill" style="display:none"><div id="roomtxt"></div><div id="mictxt" style="font-size:13px;opacity:.85"></div></div>
  </div>
  <div id="cross"></div>
  <div id="tip"></div>
  <div id="toast"></div>
- <div id="keys" class="pill">WASD move · Shift run · Mouse look · Click grab, or click a jar to sort · Space jump · run into a tree to climb · B burrow / leave home · E eat at home · M mute</div>
+ <div id="keys" class="pill">WASD move · Shift run · Mouse look · Click to grab, press panels, plant, fish, or slap thieves · Space jump · B home · E eat · F stuff fish · M mute · P admin</div>
 </div>
 <div id="start">
  <div class="box">
@@ -81,21 +82,23 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
   <details>
    <summary>How to play in VR</summary>
    <ul>
-    <li><b>Move like Gilla:</b> push off the ground and trees with your paws. Your paw sticks where it touches, and your body moves the other way. Push fast and let go to fling yourself. You don't have to reach all the way to the floor.</li><li><b>Joystick:</b> the left stick moves you forward and back too.</li>
-    <li><b>Turn:</b> flick the right stick.</li>
-    <li><b>Jump:</b> push down hard and let go, or press A. <b>Climb:</b> grab up the tree trunk with your paws, or walk into it with the joystick.</li>
-    <li><b>Grab food:</b> point the beam at it and pull the trigger. Pull again to stuff your cheeks.</li>
-    <li><b>Burrows:</b> walk into your burrow hole to go home. Walk into someone else's to visit. In a stealing room, point at their jars and pull the trigger to steal, press Y to get out, and run back to your own burrow. If someone steals from you, hit them to get it back!</li>
-    <li><b>Go home:</b> Y. At home, point at the right jar and pull the trigger. A eats.</li>
-    <li><b>B</b> re-measures your height if you switch between sitting and standing. <b>X</b> mutes your voice.</li>
+    <li><b>Move like Gilla:</b> push off the ground and trees with your paws, then let go to fling. Grab vines on MONKE Island and fling to the next one. The left stick works too.</li>
+    <li><b>Turn:</b> flick the right stick. <b>Jump:</b> A.</li>
+    <li><b>Grab food:</b> point the beam and pull the trigger. Pull again to stuff your cheeks. <b>Y</b> takes you home, where you point at jars to sort.</li>
+    <li><b>Burrows:</b> each player has a hole with their name near the start. Jump in yours to go home. In a stealing room, jump into someone else's hole to steal from their jars. Carrying stolen food? Y won't work, so run to your own hole!</li>
+    <li><b>Thieves</b> are outlined in red, even through walls. Slap them to send the food back, and slap with a fish for big knockback. You can protect your friends too.</li>
+    <li><b>Coins:</b> food in your jars earns acorn coins every minute, and rarer food earns more. Buy seeds at the seed stall, plant them in the garden behind your hole, and pick the crops with the trigger.</li>
+    <li><b>Boats and fishing:</b> the dock is at the shore to the south. Buy a boat and rods, point at the water to cast, and pull the trigger when it bites. Fish go from Common to Mythic, and rarer fish smack harder.</li>
+    <li><b>MONKE Island:</b> sail across. Swing on vines, catch monkey acorns from the little MONKEs, find the 6 fighter stones, and watch out for the lava monkey (3 hits sends you back)!</li>
+    <li><b>Code machine:</b> by the seed stall. <b>X</b> mutes, <b>B</b> re-measures your height, and clicking the left stick opens admin.</li>
    </ul>
   </details>
   <details>
    <summary>How to play on a computer</summary>
    <ul>
-    <li>WASD to move, Shift to run, mouse to look, Space to jump.</li>
-    <li>Click food to grab it. At home, click the right jar.</li>
-    <li>B goes home or back out, E eats at home, M mutes.</li>
+    <li>WASD to move, Shift to run, mouse to look, Space to jump (or hop out of a boat).</li>
+    <li>Click food, panels, plants and water. At home, click the right jar.</li>
+    <li>B goes home, E eats at home, F stuffs a fish in your cheeks, M mutes, P opens admin.</li>
    </ul>
   </details>
  </div>
@@ -137,26 +140,34 @@ const C={olive:0x4E5228,moss:0x6E6A32,ochre:0xA8743A,rust:0x9E4E26,trunk:0x8A604
 
 // ---------- FOREST ----------
 const forest=new THREE.Group();scene.add(forest);
-// ground with vertex colours
-{
- const g=new THREE.PlaneGeometry(320,320,120,120);g.rotateX(-Math.PI/2);
- const pos=g.attributes.position,col=[];const c1=new THREE.Color(0x56602C),c2=new THREE.Color(0x8E7E36),cRust=new THREE.Color(0x8A5028),cDeep=new THREE.Color(0x3C4420),cp=new THREE.Color(C.path),tmp=new THREE.Color();
+// ---------- TERRAIN: main island, shore, MONKE Island ----------
+const WATER=-2.2,MKX=0,MKZ=232,MKR=44; // water level, MONKE Island centre/radius
+const sstep=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+const baseY=(x,z)=>{const h=Math.sin(x*0.08)*0.6+Math.cos(z*0.07)*0.6+Math.sin((x+z)*0.21)*0.15;return h*Math.min(1,Math.hypot(x,z)/14)};
+const mainY=(x,z)=>baseY(x,z)-sstep(88,108,Math.hypot(x,z))*6.5;
+const monkeY=(x,z)=>{const r=Math.hypot(x-MKX,z-MKZ);return .9+Math.sin(x*.13)*.45+Math.cos(z*.11)*.45+Math.sin((x-z)*.07)*.3-sstep(MKR-10,MKR+6,r)*7};
+const groundY=(x,z)=>Math.max(mainY(x,z),monkeY(x,z));
+function groundMesh(cx,cz,size,seg,jungle){
+ const g=new THREE.PlaneGeometry(size,size,seg,seg);g.rotateX(-Math.PI/2);g.translate(cx,0,cz);
+ const pos=g.attributes.position,col=[];
+ const c1=new THREE.Color(jungle?0x3E6A2A:0x56602C),c2=new THREE.Color(jungle?0x6E8A34:0x8E7E36),cRust=new THREE.Color(jungle?0x4E5A22:0x8A5028),cDeep=new THREE.Color(jungle?0x2A4A20:0x3C4420),cp=new THREE.Color(C.path),sand=new THREE.Color(0xC8A878),wet=new THREE.Color(0x6A5636),tmp=new THREE.Color();
  for(let i=0;i<pos.count;i++){
-  const x=pos.getX(i),z=pos.getZ(i);
-  const h=Math.sin(x*0.08)*0.6+Math.cos(z*0.07)*0.6+Math.sin((x+z)*0.21)*0.15;pos.setY(i,h*(Math.min(1,Math.hypot(x,z)/14)));
-  const px=Math.sin(z*0.06)*6; const onPath=Math.abs(x-px)<1.6&&z<40&&z>-80;
+  const x=pos.getX(i),z=pos.getZ(i);const y=groundY(x,z);pos.setY(i,y);
   const n1=Math.sin(x*0.13+Math.cos(z*0.09)*2)*Math.cos(z*0.11-Math.sin(x*0.07)*2),n2=Math.sin(x*0.41+z*0.33)*Math.cos(x*0.29-z*0.37);
   tmp.copy(c1).lerp(c2,0.5+0.5*n1);
   if(n2>.35)tmp.lerp(cRust,(n2-.35)*.9);if(n1<-.45)tmp.lerp(cDeep,(-.45-n1)*1.2);
-  const edge=Math.max(0,1-Math.abs(x-px)/2.3);
-  if(z<40&&z>-80&&edge>0) tmp.lerp(cp,Math.min(.88,edge*1.3));
+  if(!jungle){const px=Math.sin(z*0.06)*6;const edge=Math.max(0,1-Math.abs(x-px)/2.3);if(z<40&&z>-80&&edge>0)tmp.lerp(cp,Math.min(.88,edge*1.3))}
+  if(y<WATER+1.1)tmp.lerp(sand,Math.min(1,(WATER+1.1-y)/.8));if(y<WATER)tmp.lerp(wet,Math.min(1,(WATER-y)/1.5));
   col.push(tmp.r,tmp.g,tmp.b);
  }
  g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
- const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true}));forest.add(m);
- forest.userData.ground=m;
+ const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true}));forest.add(m);return m;
 }
-const groundY=(x,z)=>{const h=Math.sin(x*0.08)*0.6+Math.cos(z*0.07)*0.6+Math.sin((x+z)*0.21)*0.15;return h*Math.min(1,Math.hypot(x,z)/14)};
+forest.userData.ground=groundMesh(0,0,320,120,false);
+forest.userData.monkeGround=groundMesh(MKX,MKZ,128,64,true);
+// is a spot good for forest stuff (on the main island, away from burrows, gardens and stalls)?
+const landOK=(x,z,m=1)=>mainY(x,z)>WATER+m&&!SLOTS.some(p=>Math.hypot(x-p[0],z-p[1])<4.5||Math.hypot(x-p[0]-Math.sign(p[0])*4.6,z-p[1])<3.5)&&Math.hypot(x-4.5,z-17)>4&&Math.hypot(x+4.5,z-17)>4;
+
 // trees: twisted trunks (stacked cylinders) + foliage clusters
 const trunkGeo=new THREE.CylinderGeometry(1,1,1,9,1);trunkGeo.translate(0,0.5,0);
 const blobGeo=(()=>{const g=mergeVertices(new THREE.IcosahedronGeometry(1,1).deleteAttribute('normal').deleteAttribute('uv'));const p=g.attributes.position,col=[],v=new THREE.Vector3();
@@ -202,7 +213,7 @@ function tree(x,z,h,r){
  trunks.push({x,z,r,path,perch,climbTop:p.y+1.1*k+.15,reach2:Math.pow(h*.6+4,2)});
 }
 for(let i=0;i<75;i++){
- let x=RS(-100,100),z=RS(-100,100);if(SLOTS.some(p=>Math.hypot(x-p[0],z-p[1])<5))continue;const px=Math.sin(z*0.06)*6;
+ let x=RS(-100,100),z=RS(-100,100);if(!landOK(x,z,1.6))continue;const px=Math.sin(z*0.06)*6;
  if(Math.abs(x-px)<5&&z<45&&z>-85)x+=x>px?8:-8;
  if(Math.hypot(x,z)<6)continue;
  const d=Math.hypot(x,z);tree(x,z,RS(12,22)*(d>60?1.2:1),RS(.45,.8));
@@ -236,7 +247,7 @@ function nonIndexed(verts,cols){const g=new THREE.BufferGeometry();g.setAttribut
  const geo=nonIndexed(V,Cc);
  const inst=new THREE.InstancedMesh(geo,windy(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}),.6),7000);let n=0;
  const gcols=[0x7A7638,0x8E8440,0xB89A4C,0x6E7236,0xA87A3C];
- const place=(cx,cz)=>{const px=Math.sin(cz*0.06)*6;if(Math.abs(cx-px)<1.7&&cz<40&&cz>-80)return;
+ const place=(cx,cz)=>{const px=Math.sin(cz*0.06)*6;if(Math.abs(cx-px)<1.7&&cz<40&&cz>-80)return;if(!landOK(cx,cz,.4))return;
   P.set(cx,groundY(cx,cz),cz);Q.setFromEuler(new THREE.Euler(0,rnd()*6,0));const s=RS(.8,1.5);S.set(s,s*RS(.8,1.3),s);M.compose(P,Q,S);inst.setMatrixAt(n,M);inst.setColorAt(n,tc.set(gcols[Math.floor(rnd()*gcols.length)]));n++};
  for(let i=0;i<4000;i++)place(RS(-75,75),RS(-75,75));
  for(let i=0;i<3000&&n<7000;i++)place(RS(-26,26),RS(-26,26));
@@ -257,7 +268,7 @@ function nonIndexed(verts,cols){const g=new THREE.BufferGeometry();g.setAttribut
  const fc=[0x5E6A2C,0x6E7232,0x8A6E30,0x4E5A26];
  for(const t of treeSpots){const k=2+Math.floor(rnd()*4);for(let j=0;j<k&&n<460;j++){const a=rnd()*6,r=RS(1.2,3.2),x=t.x+Math.cos(a)*r,z=t.z+Math.sin(a)*r;
   P.set(x,groundY(x,z),z);Q.setFromEuler(new THREE.Euler(0,rnd()*6,0));const s=RS(.7,1.4);S.set(s,s,s);M.compose(P,Q,S);inst.setMatrixAt(n,M);inst.setColorAt(n,tc.set(fc[Math.floor(rnd()*fc.length)]));n++}}
- for(let i=0;i<120&&n<460;i++){const x=RS(-70,70),z=RS(-70,70),px=Math.sin(z*0.06)*6;if(Math.abs(x-px)<2.5)continue;P.set(x,groundY(x,z),z);Q.setFromEuler(new THREE.Euler(0,rnd()*6,0));const s=RS(.6,1.1);S.set(s,s,s);M.compose(P,Q,S);inst.setMatrixAt(n,M);inst.setColorAt(n,tc.set(fc[Math.floor(rnd()*fc.length)]));n++}
+ for(let i=0;i<120&&n<460;i++){const x=RS(-70,70),z=RS(-70,70),px=Math.sin(z*0.06)*6;if(Math.abs(x-px)<2.5||!landOK(x,z,.4))continue;P.set(x,groundY(x,z),z);Q.setFromEuler(new THREE.Euler(0,rnd()*6,0));const s=RS(.6,1.1);S.set(s,s,s);M.compose(P,Q,S);inst.setMatrixAt(n,M);inst.setColorAt(n,tc.set(fc[Math.floor(rnd()*fc.length)]));n++}
  inst.count=n;forest.add(inst);
 }
 // fallen leaves on the ground, gathered near trees
@@ -265,7 +276,7 @@ function nonIndexed(verts,cols){const g=new THREE.BufferGeometry();g.setAttribut
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute([-.07,0,0, 0,0,.03, .07,0,0, -.07,0,0, .07,0,0, 0,0,-.03, -.07,0,0, -.09,0,0, -.07,0,.004],3));g.computeVertexNormals();g.setAttribute('normal',new THREE.Float32BufferAttribute([0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0],3));
  const inst=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2}),4200);let n=0;
  const lc=[0x9E4E26,0xA8743A,0xB5602E,0xC9A040,0x7A4A24,0x8E3E1E];
- const put=(x,z)=>{P.set(x,groundY(x,z)+.012,z);Q.setFromEuler(new THREE.Euler(RS(-.15,.15),rnd()*6,RS(-.15,.15)));const s=RS(.7,1.5);S.set(s,1,s);M.compose(P,Q,S);inst.setMatrixAt(n,M);inst.setColorAt(n,tc.set(lc[Math.floor(rnd()*lc.length)]));n++};
+ const put=(x,z)=>{if(!landOK(x,z,.3)){n++;S.set(0,0,0);M.compose(P.set(0,-50,0),Q,S);inst.setMatrixAt(n-1,M);return}P.set(x,groundY(x,z)+.012,z);Q.setFromEuler(new THREE.Euler(RS(-.15,.15),rnd()*6,RS(-.15,.15)));const s=RS(.7,1.5);S.set(s,1,s);M.compose(P,Q,S);inst.setMatrixAt(n,M);inst.setColorAt(n,tc.set(lc[Math.floor(rnd()*lc.length)]));n++};
  for(const t of treeSpots)for(let j=0;j<34&&n<4200;j++){const a=rnd()*6,r=Math.pow(rnd(),.6)*6;put(t.x+Math.cos(a)*r,t.z+Math.sin(a)*r)}
  while(n<4200)put(RS(-60,60),RS(-60,60));
  inst.count=n;forest.add(inst);
@@ -274,7 +285,7 @@ function nonIndexed(verts,cols){const g=new THREE.BufferGeometry();g.setAttribut
 {
  const inst=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.032,0),new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x221808}),700);let n=0;
  const fc=[0xEDE0C0,0xD9A441,0xC98A7A,0xE8C878];
- for(let c=0;c<40;c++){const cx=RS(-60,60),cz=RS(-60,60),col=fc[c%fc.length];for(let j=0;j<17&&n<700;j++){const x=cx+RS(-2.2,2.2),z=cz+RS(-2.2,2.2);
+ for(let c=0;c<40;c++){const cx=RS(-60,60),cz=RS(-60,60),col=fc[c%fc.length];for(let j=0;j<17&&n<700;j++){const x=cx+RS(-2.2,2.2),z=cz+RS(-2.2,2.2);if(!landOK(x,z,.4))continue;
   P.set(x,groundY(x,z)+RS(.18,.36),z);Q.identity();S.set(1,.7,1);M.compose(P,Q,S);inst.setMatrixAt(n,M);inst.setColorAt(n,tc.set(col));n++}}
  inst.count=n;forest.add(inst);
 }
@@ -290,7 +301,7 @@ function nonIndexed(verts,cols){const g=new THREE.BufferGeometry();g.setAttribut
 {
  const inst=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshLambertMaterial({color:0xffffff}),420);let n=0;
  const tinst=new THREE.InstancedMesh(trunkGeo,new THREE.MeshLambertMaterial({color:0x4A3020}),70);let m=0;
- for(let i=0;i<70;i++){const a=i/70*Math.PI*2+RS(-.03,.03),r=RS(112,148),x=Math.cos(a)*r,z=Math.sin(a)*r,h=RS(10,20);
+ for(let i=0;i<70;i++){const a=i/70*Math.PI*2+RS(-.03,.03),r=RS(175,215),x=Math.cos(a)*r,z=Math.sin(a)*r,h=RS(10,20);if(z>0&&Math.abs(x)<90)continue;
   P.set(x,-1,z);Q.identity();S.set(RS(.5,.9),h,RS(.5,.9));M.compose(P,Q,S);tinst.setMatrixAt(m++,M);
   for(let k=0;k<6;k++){const s=RS(4,8);P.set(x+RS(-5,5),h+RS(-3,4),z+RS(-5,5));Q.setFromEuler(new THREE.Euler(rnd()*3,rnd()*3,rnd()*3));S.set(s,s*.75,s);M.compose(P,Q,S);inst.setMatrixAt(n,M);inst.setColorAt(n,tc.set(leafCols[Math.floor(rnd()*leafCols.length)]));n++}}
  inst.count=n;tinst.count=m;forest.add(inst,tinst);
@@ -352,6 +363,51 @@ const FOOD={
  porcini:{name:'Porcini',rar:'Rare',w:3,keep:true},
  morel:{name:'Morel',rar:'Very rare',w:0.8,keep:true},
 };
+// garden crops, fish and MONKE Island treasures (never spawn on the forest floor: w:0)
+Object.assign(FOOD,{
+ cabbage:{name:'Cabbage',rar:'Common',w:0,keep:true},
+ lettuce:{name:'Lettuce',rar:'Common',w:0,keep:true},
+ carrot:{name:'Carrot',rar:'Uncommon',w:0,keep:true},
+ pumpkin:{name:'Pumpkin',rar:'Rare',w:0,keep:true},
+ goldacorn:{name:'Golden acorn',rar:'Special',w:0,keep:true},
+ minnow:{name:'Minnow',rar:'Common',w:0,keep:true,smack:2},
+ trout:{name:'Trout',rar:'Uncommon',w:0,keep:true,smack:3},
+ salmon:{name:'Salmon',rar:'Rare',w:0,keep:true,smack:4},
+ puffer:{name:'Pufferfish',rar:'Rare',w:0,keep:true,smack:5},
+ acornfish:{name:'Acorn fish',rar:'Epic',w:0,keep:true,smack:6},
+ swordfish:{name:'Swordfish',rar:'Epic',w:0,keep:true,smack:8},
+ goldfish:{name:'Golden acorn fish',rar:'Legendary',w:0,keep:true,smack:11},
+ koi:{name:'Mythic maple koi',rar:'Mythic',w:0,keep:true,smack:16},
+ monkacorn:{name:'Monkey acorn',rar:'Rare',w:0,keep:true},
+ mechacorn:{name:'Mech acorn',rar:'Very rare',w:0,keep:true},
+ rainbowstone:{name:'Rainbow fighter stone',rar:'Legendary',w:0,keep:true},
+});
+// coins each stored food earns per minute, by rarity
+const RAR_VAL={'Common':1,'Uncommon':3,'Rare':8,'Very rare':25,'Epic':40,'Special':80,'Legendary':250,'Mythic':600};
+const RAR_COL={'Common':'#C9B48A','Uncommon':'#8FBF6A','Rare':'#6AA6D9','Very rare':'#B07AE0','Epic':'#C77AF0','Special':'#F2C23A','Legendary':'#FF9A3A','Mythic':'#FF5AC8'};
+function extraFood(k,add,sp,g){
+ const gold=c=>new THREE.MeshLambertMaterial({color:c,emissive:0x5A3E08});
+ if(k=='cabbage'){add(sp(.09),0x7EA654,.08);for(let i=0;i<5;i++){const l=add(new THREE.SphereGeometry(.07,8,6,0,Math.PI),0x9EC46A,.08);l.rotation.set(R(-1,1),i*1.3,R(-.5,.5))}}
+ if(k=='lettuce'){for(let i=0;i<7;i++){const l=add(new THREE.SphereGeometry(.07,8,6,0,Math.PI),i%2?0xB6D46E:0x86B04E,.07);l.rotation.set(R(-1.2,1.2),i*.9,R(-.6,.6));l.scale.set(1,.7,1)}}
+ if(k=='carrot'){const c=add(new THREE.ConeGeometry(.035,.18,8),0xE8782A,.09);c.rotation.x=Math.PI;for(let i=0;i<3;i++){const l=add(new THREE.ConeGeometry(.012,.09,4),0x5E9A3A,.22);l.rotation.z=(i-1)*.4}}
+ if(k=='pumpkin'){for(let i=0;i<6;i++){const s=add(sp(.07),0xE0782A,.08,1,.9,1);s.position.x=Math.cos(i)*.03;s.position.z=Math.sin(i)*.03}add(new THREE.CylinderGeometry(.01,.015,.05),0x5E6A2E,.16)}
+ if(k=='goldacorn'){const a=add(sp(.06),0xF2C23A,.06,1,1.25,1);a.material=gold(0xF2C23A);const c=add(new THREE.SphereGeometry(.062,10,6,0,Math.PI*2,0,Math.PI/2),0xB8861E,.085);c.material=gold(0xC8961E)}
+ const fish=(body,fin,len)=>{const b=add(sp(.05,10,8),body,.05,len,.7,.45);const t=add(new THREE.ConeGeometry(.04,.06,4),fin,.05);t.rotation.z=Math.PI/2;t.position.x=-.05*len-.02;return b};
+ if(k=='minnow')fish(0xA8B4A8,0x8A9A8A,1.2);
+ if(k=='trout'){fish(0x8A9A6A,0x6E7A4E,1.7);add(sp(.012),0xC85A4A,.07).position.x=.02}
+ if(k=='salmon')fish(0xE8846A,0xC0604A,2);
+ if(k=='acornfish'){fish(0xA8743F,0x7A4E2E,1.5);const c=add(new THREE.SphereGeometry(.05,10,6,0,Math.PI*2,0,Math.PI/2),0x5E3E22,.075);c.scale.set(1.3,.6,.9)}
+ if(k=='puffer'){add(sp(.07,10,8),0xD8C47A,.07);for(let i=0;i<14;i++){const sp2=add(new THREE.ConeGeometry(.008,.03,4),0xA8944A,.07);const a=i*2.4,b=i*.9;sp2.position.set(Math.cos(a)*Math.sin(b)*.07,.07+Math.cos(b)*.07,Math.sin(a)*Math.sin(b)*.07);sp2.lookAt(sp2.position.clone().multiplyScalar(2).setY(sp2.position.y*2-.07))}}
+ if(k=='swordfish'){fish(0x4A6A9A,0x3A5A8A,2.4);const n=add(new THREE.ConeGeometry(.012,.16,6),0xC8D0D8,.05);n.rotation.z=-Math.PI/2;n.position.x=.19}
+ if(k=='koi'){const b=fish(0xF28A3A,0xFFFFFF,2.1);b.material=new THREE.MeshLambertMaterial({color:0xF28A3A,emissive:0x6A1A0A});for(let i=0;i<3;i++){const sp3=add(sp(.02),0xFFF4E0,.075);sp3.position.x=-.05+i*.05;sp3.material=new THREE.MeshBasicMaterial({color:0xFFF0D0})}const l=add(new THREE.ConeGeometry(.03,.04,5),0xD8452B,.1);l.material=new THREE.MeshBasicMaterial({color:0xFF6A3A})}
+ if(k=='goldfish'){const b=fish(0xF2C23A,0xD8A020,1.6);b.material=gold(0xF2C23A);const c=add(new THREE.SphereGeometry(.05,10,6,0,Math.PI*2,0,Math.PI/2),0xB8861E,.075);c.scale.set(1.3,.6,.9);c.material=gold(0xB8861E)}
+ if(k=='monkacorn'){add(sp(.065),0x7A4A2B,.065,1,1.2,1);add(new THREE.SphereGeometry(.067,10,6,0,Math.PI*2,0,Math.PI/2),0x4A2E1A,.09);for(const s of[-1,1]){const e=add(sp(.025),0x7A4A2B,.11);e.position.x=s*.06;add(sp(.014),0xE8C39E,.11).position.set(s*.065,.11,.012)}
+  for(let i=0;i<10;i++){const f=add(new THREE.ConeGeometry(.008,.025,4),0x8A5A33,.065);const a=i*.63;f.position.set(Math.cos(a)*.06,.04+(i%3)*.03,Math.sin(a)*.06);f.rotation.set(Math.sin(a)*1.4,0,-Math.cos(a)*1.4)}}
+ if(k=='mechacorn'){const a=add(sp(.065,8,6),0x9AA4B0,.065,1,1.2,1);a.material=new THREE.MeshLambertMaterial({color:0xA8B4C0,emissive:0x1A2430,flatShading:true});add(new THREE.CylinderGeometry(.06,.068,.035,8),0x3E4650,.1);
+  const eye=add(sp(.015),0xFF4A2A,.07);eye.position.z=.06;eye.material=new THREE.MeshBasicMaterial({color:0xFF5A2A});add(new THREE.CylinderGeometry(.004,.004,.05),0x3E4650,.14)}
+ if(k=='rainbowstone'){const m=add(new THREE.OctahedronGeometry(.07,0),0xffffff,.08,1,1.4,1);m.material=new THREE.MeshLambertMaterial({color:0xffffff,emissive:0x442244});const c=document.createElement('canvas');c.width=64;c.height=8;const x=c.getContext('2d');['#E84A3A','#F2963A','#F2D23A','#6AC44A','#4A8AE8','#9A5AE0'].forEach((cl,i)=>{x.fillStyle=cl;x.fillRect(i*11,0,11,8)});m.material.map=new THREE.CanvasTexture(c)}
+}
+
 const KEYS=Object.keys(FOOD);
 function foodMesh(k){
  const g=new THREE.Group();const add=(geo,c,y=0,sx=1,sy=1,sz=1)=>{const m=new THREE.Mesh(geo,mat(c));m.position.y=y;m.scale.set(sx,sy,sz);g.add(m);return m};
@@ -369,7 +425,7 @@ function foodMesh(k){
  if(k=='oyster'){const c=add(new THREE.SphereGeometry(.09,10,6,0,Math.PI,0,Math.PI/2),0xC9BCA8,.04);c.scale.y=.35;c.rotation.z=.2}
  if(k=='porcini')mush(0x7A4A26,0xE8D8B8,.1,.7,.12);
  if(k=='morel'){add(new THREE.CylinderGeometry(.03,.035,.07,8),0xEFE4D0,.035);const c=add(new THREE.ConeGeometry(.055,.16,8,4),0x8A6A42,.14);c.material=new THREE.MeshLambertMaterial({color:0x8A6A42,flatShading:true})}
- g.userData.kind=k;return g;
+ extraFood(k,add,sp,g);g.userData.kind=k;return g;
 }
 const items=[];
 function pickKind(){let t=0;for(const k of KEYS)t+=FOOD[k].w;let r=Math.random()*t;for(const k of KEYS){r-=FOOD[k].w;if(r<=0)return k}return 'acorn'}
@@ -378,7 +434,7 @@ for(let i=0;i<140;i++){
  const t=treeSpots[Math.floor(rnd()*treeSpots.length)];
  const near=rnd()<.7;
  const x=near?t.x+RS(-3,3):RS(-45,45),z=near?t.z+RS(-3,3):RS(-60,40);
- if(Math.hypot(x,z)>90)continue;
+ if(Math.hypot(x,z)>90||!landOK(x,z,.6))continue;
  spawns.push({x,z,item:null,timer:R(0,4)});
 }
 const sparkle=new THREE.SpriteMaterial({map:dotTex,color:0xFFE6A0,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
@@ -388,24 +444,33 @@ function spawnAt(s,kk){
  forest.add(m);s.item=m;m.userData.spawn=s;items.push(m);return k;
 }
 
-// ---------- HOME (inside the tree) ----------
+// ---------- HOME (an underground burrow) ----------
 const home=new THREE.Group();home.position.set(0,0,-1000);scene.add(home);home.visible=false;
 const homeLights=[];
 {
- const wallMat=new THREE.MeshLambertMaterial({color:0xC88A50,side:THREE.BackSide});
+ const dirtTex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#8E6A48';x.fillRect(0,0,256,256);for(let i=0;i<30;i++){x.fillStyle=`rgba(${Math.random()<.5?70:150},${Math.random()<.5?50:110},30,.18)`;x.beginPath();x.arc(Math.random()*256,Math.random()*256,20+Math.random()*40,0,7);x.fill()}
+  for(let i=0;i<1400;i++){const v=Math.random();x.fillStyle=v<.5?`rgba(60,40,24,${.1+Math.random()*.25})`:`rgba(180,150,110,${.08+Math.random()*.18})`;x.beginPath();x.arc(Math.random()*256,Math.random()*256,.6+Math.random()*1.6,0,7);x.fill()}
+  for(let i=0;i<60;i++){const g=120+Math.random()*50|0;x.fillStyle=`rgba(${g},${g-12},${g-28},.75)`;x.beginPath();x.ellipse(Math.random()*256,Math.random()*256,1.5+Math.random()*3,1+Math.random()*2.5,Math.random()*3,0,7);x.fill()}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(7,3);t.colorSpace=THREE.SRGBColorSpace;return t})();
+ const wallMat=new THREE.MeshLambertMaterial({color:0xD8B898,map:dirtTex,side:THREE.BackSide});
  const wall=new THREE.Mesh(new THREE.CylinderGeometry(4.2,4.2,3.2,32,1,true),wallMat);wall.position.y=1.6;home.add(wall);
  const dome=new THREE.Mesh(new THREE.SphereGeometry(4.2,32,12,0,Math.PI*2,0,Math.PI/2),wallMat);dome.position.y=3.2;dome.scale.y=.55;home.add(dome);
- // wood rings on walls
- for(let i=0;i<6;i++){const r=new THREE.Mesh(new THREE.TorusGeometry(4.18,.012,4,48),mat(0xA06A3C));r.rotation.x=Math.PI/2;r.position.y=.4+i*.5;home.add(r)}
- const floor=new THREE.Mesh(new THREE.CircleGeometry(4.2,32),mat(0x9A6A3E));floor.rotation.x=-Math.PI/2;home.add(floor);
+ // roots poking through the dirt ceiling and walls
+ for(let i=0;i<16;i++){const a=i*2.4+.3,r0=1.2+(i%4)*.75,y0=3.2+Math.sqrt(Math.max(0,1-(r0/4.2)**2))*2.2;
+  const pts=[new THREE.Vector3(Math.sin(a)*r0,y0+.2,Math.cos(a)*r0)];for(let k=1;k<5;k++)pts.push(new THREE.Vector3(Math.sin(a+k*.12)*(r0-k*.05)+Math.sin(k*2+i)*.12,y0-k*.22,Math.cos(a+k*.12)*(r0-k*.05)+Math.cos(k*2+i)*.12));
+  const rt=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),10,.035-(i%3)*.006,5),mat(i%2?0x6A4428:0x7E5232));home.add(rt)}
+ for(let i=0;i<9;i++){const a=i*.7+1.2;const pts=[0,1,2,3].map(k=>new THREE.Vector3(Math.sin(a+k*.05)*(4.15-k*.08),2.9-k*.35+Math.sin(k+i)*.08,Math.cos(a+k*.05)*(4.15-k*.08)));
+  home.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),8,.03,5),mat(0x6E4A2C)))}
+ // little pebbles along the bottom of the wall
+ for(let i=0;i<40;i++){const a=Math.random()*6.283;const p=new THREE.Mesh(new THREE.DodecahedronGeometry(.05+Math.random()*.07,0),mat([0x8A7A64,0x6E604E,0xA89880][i%3]));p.position.set(Math.sin(a)*4.05,.04,Math.cos(a)*4.05);home.add(p)}
+ const floor=new THREE.Mesh(new THREE.CircleGeometry(4.2,32),new THREE.MeshLambertMaterial({color:0xB08058,map:dirtTex}));floor.rotation.x=-Math.PI/2;home.add(floor);
  // braided rug: rings
  const rugCols=[0xA8603A,0xC2A060,0x7E8448];
  for(let i=0;i<9;i++){const ro=1.5-i*.16;const r=new THREE.Mesh(new THREE.RingGeometry(Math.max(0,ro-.16),ro,40),mat(rugCols[i%3]));r.rotation.x=-Math.PI/2;r.position.y=.005+i*.0005;home.add(r)}
- // round window
- const win=new THREE.Mesh(new THREE.CircleGeometry(.6,32),new THREE.MeshBasicMaterial({color:0xF6E2B0}));win.position.set(0,2.2,-4.15);home.add(win);home.userData.win=win;
- const frame=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,32),mat(0x6A4026));frame.position.copy(win.position);home.add(frame);
- const bar1=new THREE.Mesh(new THREE.BoxGeometry(1.2,.05,.03),mat(0x6A4026));bar1.position.copy(win.position).z+=.02;home.add(bar1);
- const bar2=bar1.clone();bar2.rotation.z=Math.PI/2;home.add(bar2);
+ // the hole you dropped in through: a circle of sky at the top of the ceiling
+ const win=new THREE.Mesh(new THREE.CircleGeometry(.55,32),new THREE.MeshBasicMaterial({color:0xF6E2B0,side:THREE.DoubleSide}));win.rotation.x=Math.PI/2;win.position.set(0,5.48,0);home.add(win);home.userData.win=win;
+ const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.62,.62,.6,24,1,true),new THREE.MeshLambertMaterial({color:0x6A4428,map:dirtTex,side:THREE.BackSide}));shaft.position.set(0,5.2,0);home.add(shaft);
+ const beam=new THREE.Mesh(new THREE.CylinderGeometry(.5,1.3,5.3,24,1,true),new THREE.MeshBasicMaterial({color:0xFFE2A0,transparent:true,opacity:.04,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));beam.position.y=2.75;home.add(beam);home.userData.beam=beam;
  // mushroom lamp
  const lamp=new THREE.Group();const st=new THREE.Mesh(new THREE.CylinderGeometry(.05,.07,.3,8),mat(0xF3E4CC));st.position.y=.15;
  const cap=new THREE.Mesh(new THREE.SphereGeometry(.22,14,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshBasicMaterial({color:0xFFD27A}));cap.position.y=.3;cap.scale.y=.6;
@@ -424,13 +489,13 @@ function labelTex(text){const c=document.createElement('canvas');c.width=256;c.h
 {
  const sorted=KEYS.filter(k=>k!='morel');
  const shelfR=4.0;
- [1.1,1.75].forEach((y,row)=>{
+ [.5,1.1,1.75].forEach((y,row)=>{
   const sh=new THREE.Mesh(new THREE.RingGeometry(3.45,4.15,40,1,Math.PI*.12,Math.PI*.76),new THREE.MeshLambertMaterial({color:0xB87A44,side:THREE.DoubleSide}));sh.rotation.x=-Math.PI/2;sh.position.y=y;home.add(sh);
   const lip=new THREE.Mesh(new THREE.CylinderGeometry(3.45,3.45,.05,40,1,true,Math.PI*.62,Math.PI*.76),new THREE.MeshLambertMaterial({color:0x9A6236,side:THREE.DoubleSide}));lip.position.y=y-.025;home.add(lip);
  });
  sorted.forEach((k,i)=>{
-  const row=i<6?0:1,idx=i%6;const a=Math.PI*.68+idx*(Math.PI*.64/5);
-  const jx=Math.sin(a)*3.75,jz=Math.cos(a)*3.75,jy=row?1.78:1.13;
+  const row=Math.floor(i/8),idx=i%8;const a=Math.PI*.63+idx*(Math.PI*.74/7);
+  const jx=Math.sin(a)*3.75,jz=Math.cos(a)*3.75,jy=[1.78,1.13,.53][row]??.53;
   const g=new THREE.Group();g.position.set(jx,jy,jz);g.lookAt(0,jy,0);
   const glass=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.4,16),new THREE.MeshLambertMaterial({color:0xF4ECD8,transparent:true,opacity:.35}));glass.position.y=.2;g.add(glass);
   const lid=new THREE.Mesh(new THREE.SphereGeometry(.2,14,6,0,Math.PI*2,0,Math.PI/2.4),mat(lidCols[i%5]));lid.position.y=.38;lid.scale.y=.45;g.add(lid);
@@ -477,23 +542,24 @@ refreshJars();
 
 // ---------- HUD ----------
 const cheeksEl=$('cheeks');cheeksEl.innerHTML=Array.from({length:10},()=>'<i></i>').join('');
+let dayK=1;const isNight=()=>dayK<.5;
 let toastT=0;function toast(t){$('toast').textContent=t;$('toast').style.opacity=1;toastT=2.6}
 function hud(){
  $('cn').textContent=st.cheeks.length;[...cheeksEl.children].forEach((e,i)=>e.className=i<st.cheeks.length?'on':'');
  const b=$('stam').firstElementChild;b.style.width=st.stamina+'%';b.style.background=st.stamina<20?'#C9603A':'#9CB45A';
  $('hoard').textContent=Object.values(st.hoard).reduce((a,b)=>a+b,0)+(basketItems.length?` (+${basketItems.length} to sort)`:'');
- $('where').textContent=st.where=='forest'?'The forest':'Your tree home';
+ $('where').textContent=st.where=='forest'?'The forest':'Your burrow';
  const h=(st.time*24)%24;$('clock').textContent=(h<5||h>=20?'Night':h<8?'Morning':h<17?'Day':'Evening')+' · '+String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor((h%1)*60)).padStart(2,'0');
  vrHud();
 }
 // VR wrist HUD
 const wc=document.createElement('canvas');wc.width=256;wc.height=128;const wctx=wc.getContext('2d');const wTex=new THREE.CanvasTexture(wc);wTex.colorSpace=THREE.SRGBColorSpace;
 const wrist=new THREE.Mesh(new THREE.PlaneGeometry(.12,.06),new THREE.MeshBasicMaterial({map:wTex,transparent:true}));
-function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.font='bold 17px sans-serif';if(NET.on)wctx.fillText(NET.code+' · '+(Object.keys(NET.players).length+1)+' here'+(NET.stream?(NET.muted?' · muted':' · mic on'):''),118,124);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
+function vrHud(){if(!renderer.xr.isPresenting)return;wctx.clearRect(0,0,256,128);wctx.fillStyle='rgba(40,26,16,.85)';wctx.fillRect(0,0,256,128);wctx.fillStyle='#F6EBD6';wctx.font='bold 26px sans-serif';wctx.fillText('Cheeks '+st.cheeks.length+'/10',14,38);wctx.save();wctx.font='bold 22px sans-serif';wctx.fillStyle='#F2C23A';wctx.fillText(Math.floor(eco.coins)+' coins',150,38);wctx.restore();wctx.fillText('Hoard '+Object.values(st.hoard).reduce((a,b)=>a+b,0),14,72);wctx.font='bold 18px sans-serif';wctx.font='bold 17px sans-serif';if(NET.on)wctx.fillText(NET.code+' · '+(Object.keys(NET.players).length+1)+' here'+(NET.stream?(NET.muted?' · muted':' · mic on'):''),118,124);wctx.font='bold 26px sans-serif';wctx.fillStyle='rgba(246,235,214,.2)';wctx.fillRect(14,90,228,16);wctx.fillStyle=st.stamina<20?'#C9603A':'#9CB45A';wctx.fillRect(14,90,228*st.stamina/100,16);wTex.needsUpdate=true}
 
 // ---------- CONTROLS ----------
 const keys={};let yaw=0,pitch=0,locked=false;
-addEventListener('keydown',e=>{keys[e.code]=true;if(e.code=='KeyB')toggleHome();if(e.code=='KeyE')eat();if(e.code=='KeyM')toggleMute();if(e.code=='Space'){e.preventDefault();jumpReq=true}});
+addEventListener('keydown',e=>{keys[e.code]=true;if(e.code=='KeyB')toggleHome();if(e.code=='KeyE')eat();if(e.code=='KeyM')toggleMute();if(e.code=='Space'){e.preventDefault();if(inBoat)leaveBoat();else jumpReq=true}if(e.code=='KeyP'){if(eco.admin)adm.mesh.visible?adm.mesh.visible=false:openAdmin()}});
 addEventListener('keyup',e=>keys[e.code]=false);
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;$('start').style.display=locked||renderer.xr.isPresenting?'none':'flex';$('play').textContent='Keep playing'});
 addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.0022;pitch=Math.max(-1.3,Math.min(1.3,pitch-e.movementY*.0022))});
@@ -516,7 +582,8 @@ function stuff(item){
  const f=FOOD[item.userData.kind];toast(`Nom! ${f.name} (${f.rar})`+(st.cheeks.length>=10?' · Cheeks full!':''));return true;
 }
 function clickAct(){
- if(st.where=='forest'&&tryHitLook())return;
+ if(st.where!='home'&&tryHitLook())return;
+ if(deskClick())return;
  const t=lookTarget();if(!t)return;
  if(st.where=='forest'){stuff(t);return}
  const jk=Object.keys(jars).find(k=>jars[k].g===t);
@@ -535,16 +602,18 @@ function eat(){
 }
 function toggleHome(){
  if(visiting){leaveVisit();return}
- if(st.where=='forest'&&st.cheekFrom.some(Boolean)&&!holeEntry){toast("You're carrying stolen food! Run back to your own burrow to keep it.");return}
- for(const h of (typeof hands!='undefined'?hands:[]))h.anchor=null;bvy=0;climbing=false;climbT=null;onGround=true;if(typeof mvel!='undefined'){mvel.set(0,0,0);vy=0}
- if(st.where=='forest'){
-  st.fpos=[rig.position.x,rig.position.y,rig.position.z];st.fyaw=yaw;st.where='home';forest.visible=false;home.visible=true;
-  rig.position.set(0,0,-998.6);yaw=0;scene.fog.far=1e5;scene.fog.near=1e5;
+ if(st.where!='home'&&st.cheekFrom.some(Boolean)&&!holeEntry){toast("You're carrying stolen food! Run back to your own burrow hole to keep it.");return}
+ if(inBoat&&!holeEntry){toast('Hop out of your boat first (press A next to land).');return}
+ if(st.where!='home'){
+  st.fpos=[rig.position.x,rig.position.y,rig.position.z];st.fyaw=yaw;setPlace('home');
+  rig.position.set(0,0,-998.6);yaw=0;
   // unpack cheeks into basket
   st.cheeks.forEach((k,i)=>{const m=foodMesh(k);m.scale.setScalar(1.3);m.position.set(basket.position.x+R(-.18,.18),.22+i*.02,basket.position.z+R(-.18,.18));home.add(m);basketItems.push(m)});
   secureLoot();st.cheeks=[];st.cheekFrom=[];if(basketItems.length)presentNext();else toast('Welcome home.');
  }else{
-  st.where='forest';home.visible=false;forest.visible=true;rig.position.set(...st.fpos);yaw=st.fyaw;holeCool=1.5;toast('Back where you left off.');
+  // someone is robbing you: pop out right at your hole to defend it
+  if(NET.on&&performance.now()-robbedAt<60000){const d=burrowHoles[mySlot()];if(d){outsideHole(d);toast('Defend your burrow! Slap the glowing red thief!');return}}
+  setPlace('forest');rig.position.set(...st.fpos);yaw=st.fyaw;holeCool=1.5;toast('Back where you left off.');
  }
 }
 // XR controllers
@@ -552,7 +621,7 @@ const hands=[];
 // ---- squirrel body: light gravity, jumping, climbing trees, standing on treetops ----
 const GRAV=9.0,JUMP=5.2,CLIMB=3.0;let pushHold=false;const pushHist=[];const PUSH_H=.12,PUSH_GAIN=1.35,FLING=1.15,pushVel=new THREE.Vector3(),pushMom=new THREE.Vector3();let bvy=0,climbing=false,onGround=true,jumpReq=false;
 function surfaceAt(x,z,feet){
- if(st.where!='forest')return 0;let f=groundY(x,z);
+ if(st.where!='forest')return 0;let f=groundY(x,z);if(onDock(x,z))f=Math.max(f,DOCK.y);
  for(const T of trunks){const dx=x-T.x,dz=z-T.z;if(dx*dx+dz*dz>T.reach2)continue;
   for(const c of T.perch){const cx=x-c.x,cz=z-c.z;if(cx*cx+cz*cz<c.r2&&feet>=c.top-.6&&c.top>f)f=c.top}}
  return f;
@@ -617,13 +686,14 @@ function xrUpdate(dt){
  let moveX=0,moveY=0,turn=0;
  for(const h of hands){
   const gp=h.gamepad;if(!gp)continue;const ax=gp.axes;const sx=ax[2]??0,sy=ax[3]??0;
-  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed;if(gp.buttons[4]?.pressed&&!h.prevX)toggleMute();h.prevX=gp.buttons[4]?.pressed}
-  else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA){if(st.where=='home')eat();else jumpReq=true}h.prevA=gp.buttons[4]?.pressed;
+  if(h.hand=='left'){moveX=sx;moveY=sy;if(gp.buttons[5]?.pressed&&!h.prevY)toggleHome();h.prevY=gp.buttons[5]?.pressed;if(gp.buttons[4]?.pressed&&!h.prevX)toggleMute();h.prevX=gp.buttons[4]?.pressed;if(gp.buttons[3]?.pressed&&!h.prevS&&eco.admin){adm.mesh.visible?adm.mesh.visible=false:openAdmin()}h.prevS=gp.buttons[3]?.pressed}
+  else{turn=sx;if(gp.buttons[4]?.pressed&&!h.prevA){if(st.where=='home')eat();else if(inBoat)leaveBoat();else jumpReq=true}h.prevA=gp.buttons[4]?.pressed;
    if(gp.buttons[5]?.pressed&&!h.prevB)recalibrate();h.prevB=gp.buttons[5]?.pressed}
   const trig=gp.buttons[0]?.pressed, g=gp.buttons[1]?.pressed;
   h.grip.getWorldPosition(tmpV);
   const target=st.where=='home'?pointAt(h):(!h.holding&&!h.flying)?pointAt(h):null;
-  h.line.material.opacity=target?.95:.35;
+  h.line.material.opacity=(target||xrHover(h))?.95:.35;
+  const hooked=trig&&!h.prevTrig&&!h.holding&&xrClick(h);
   // grip: grab close by
   if(g&&!h.prevGrip&&!h.holding&&!h.flying){
    const pool=st.where=='forest'?items:basketItems;let best=null,bd=.25;
@@ -631,7 +701,8 @@ function xrUpdate(dt){
    if(best){h.holding=best;h.grip.attach(best);if(st.where=='forest')netTake(best)}
   }
   // trigger: pull from afar / stuff held / sort into jar
-  if(trig&&!h.prevTrig&&st.where=='home'){const t=pointAt(h);const jk=t&&Object.keys(jars).find(k=>jars[k].g===t);if(jk){if(visiting)stealFrom(jk);else sortCurrent(jk)}}
+  if(hooked){}
+  else if(trig&&!h.prevTrig&&st.where=='home'){const t=pointAt(h);const jk=t&&Object.keys(jars).find(k=>jars[k].g===t);if(jk){if(visiting)stealFrom(jk);else sortCurrent(jk)}}
   else if(trig&&!h.prevTrig){
    if(h.holding){
     if(st.where=='forest')stuffHeld(h);
@@ -689,7 +760,7 @@ function xrUpdate(dt){
    hd.y=0;if(hd.lengthSq()<.01)hd.copy(f);hd.normalize();swDir.lerp(hd,Math.min(1,dt*4)).normalize();
    want.addScaledVector(swDir,swBack?-swingSpd:swingSpd);st.stamina=Math.max(0,st.stamina-.8*dt*swingSpd/2.6)}else swDir.copy(f);
  }
- if(mag>.15){const run=mag>.95;const spd=st.stamina<20?1.8:run?4.0:2.6;want.addScaledVector(f,-moveY/mag*spd).addScaledVector(r,moveX/mag*spd);st.stamina=Math.max(0,st.stamina-(run?2.0:.9)*dt)}
+ if(mag>.15){const run=mag>.95;const spd=inBoat?BOATS[eco.boat].speed:st.stamina<20?1.8:run?4.0:2.6;want.addScaledVector(f,-moveY/mag*spd).addScaledVector(r,moveX/mag*spd);st.stamina=Math.max(0,st.stamina-(run?2.0:.9)*dt)}
  vel.lerp(want,Math.min(1,dt*20)); // near-instant start and stop: less dizzy
  rig.position.addScaledVector(vel,dt);
  const floorAt=(x,z)=>(st.where=='forest'?groundY(x,z):0);
@@ -701,10 +772,11 @@ function xrUpdate(dt){
  // ---- paw pushing (MONKE style, made easier): touch the ground or a trunk and push ----
  let touching=0;const pmove=new THREE.Vector3();
  for(const h of hands){
-  if(!h.gamepad||h.holding||h.flying){h.anchor=null;continue}
+  if(!h.gamepad||h.holding||h.flying||inBoat){h.anchor=null;continue}
   h.grip.getWorldPosition(tmpV);
   const fl=(st.where=='forest'?surfaceAt(tmpV.x,tmpV.z,tmpV.y-.3):0)+PUSH_H;
   let contact=tmpV.y<=fl;
+  if(!contact&&st.where=='forest')for(const v of vines){if(tmpV.y<v.y0-.2||tmpV.y>v.y1)continue;if(Math.hypot(tmpV.x-v.x,tmpV.z-v.z)<.2){contact=true;break}}
   if(!contact&&st.where=='forest')for(const T of trunks){const dx=tmpV.x-T.x,dz=tmpV.z-T.z;if(dx*dx+dz*dz>49||tmpV.y>T.climbTop)continue;const c=trunkAt(T,tmpV.y);if(Math.hypot(tmpV.x-c.x,tmpV.z-c.z)<T.r*1.2+.12){contact=true;break}}
   if(contact){
    if(!h.anchor){h.anchor=true;h.last.copy(tmpV);try{h.gamepad.hapticActuators?.[0]?.pulse(.3,25)}catch(e){}}
@@ -726,8 +798,7 @@ function xrUpdate(dt){
   pushHold=false;pushHist.length=0;
   rig.position.addScaledVector(pushMom,dt);pushMom.multiplyScalar(Math.max(0,1-(onGround?9:.25)*dt));
  }
- squirrelBody(dt,want,bodyOffset());
- if(st.where=='forest'){const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}}
+ if(!inBoat)squirrelBody(dt,want,bodyOffset());
  else{const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}}
 }
 
@@ -740,9 +811,9 @@ function daylight(){
  if(h>16&&h<20){const e=1-Math.abs(h-18)/2;scene.fog.color.lerp(tmpC.set(0xE8935A),e*.5);scene.background.lerp(tmpC.set(0xE8A060),e*.5)}
  hemi.intensity=.25+d*.9;hemi.color.set(d>.5?0xFFE7B8:0xE8B070);sun.intensity=.15+d*1.5;sun.color.set(d>.5?0xFFD89A:0xE89A50);
  if(st.where=='forest'){scene.fog.near=d>.5?12:6;scene.fog.far=d>.5?95:55}else{scene.fog.near=1e5;scene.fog.far=1e5}
- beams.forEach(b=>b.material.opacity=.05*d);sky.material.uniforms.hor.value.copy(scene.fog.color);sky.material.uniforms.top.value.copy(scene.background).lerp(tmpC.set(d>.5?0xE6D2A8:0x0E0A07),.55);sky.material.uniforms.glow.value=d;
+ dayK=d;beams.forEach(b=>b.material.opacity=.05*d);sky.material.uniforms.hor.value.copy(scene.fog.color);sky.material.uniforms.top.value.copy(scene.background).lerp(tmpC.set(d>.5?0xE6D2A8:0x0E0A07),.55);sky.material.uniforms.glow.value=d;
  fireflies.material.opacity=1-d;fireflies.visible=d<.95;
- home.userData.win.material.color.set(d>.5?0xF6E2B0:0x1E140C);
+ home.userData.win.material.color.set(d>.5?0xF6E2B0:0x1E140C);home.userData.beam.material.opacity=.04*d;
  homeLights[0].intensity=d>.5?.5:1.6;homeLights[1].intensity=d>.5?.5:1.1;
 }
 
@@ -817,6 +888,21 @@ function makeAvatar(name){
  const tag=new THREE.Sprite(new THREE.SpriteMaterial({map:nameTex(name),transparent:true,depthWrite:false}));tag.scale.set(.5,.125,1);root.add(tag);
  return {root,head,body,paws,tag,name,cur:null};
 }
+
+// held fish, boats, and a red see-through outline for thieves
+const outlineMat=new THREE.MeshBasicMaterial({color:0xFF3A2A,transparent:true,opacity:.55,depthTest:false,side:THREE.BackSide});
+function extrasFor(p,d,g){
+ if((p.fishK||0)!==(d.hf||0)){p.fishK=d.hf||0;if(p.fish){p.root.remove(p.fish);p.fish=null}if(d.hf){p.fish=foodMesh(d.hf);p.fish.scale.setScalar(2.2);p.fish.traverse(o=>o.userData.keepMat=1);p.root.add(p.fish)}}
+ if(p.fish)p.fish.position.copy(p.paws[1].position);
+ if((p.boatK||0)!==(d.bt||0)){p.boatK=d.bt||0;if(p.boat){p.root.remove(p.boat);p.boat=null}if(d.bt){p.boat=boatMesh(d.bt);p.boat.traverse(o=>o.userData.keepMat=1);p.root.add(p.boat)}}
+ if(p.boat&&p.cur){p.boat.position.set(p.cur.h.x,WATER+Math.sin(performance.now()/700)*.04,p.cur.h.z);p.boat.rotation.y=p.cur.y}
+ const thief=(d.th||[]).length>0;
+ if(!p.outline){p.outline=new THREE.Group();p.outline.renderOrder=998;
+  const a=new THREE.Mesh(new THREE.SphereGeometry(.5,14,10),outlineMat),b=new THREE.Mesh(new THREE.SphereGeometry(.17,12,8),outlineMat);a.renderOrder=b.renderOrder=998;p.outline.add(a,b);p.outline.userData={a,b};scene.add(p.outline)}
+ p.outline.visible=thief&&p.root.visible;
+ if(p.outline.visible&&p.cur){const {a,b}=p.outline.userData;a.position.copy(p.body.position);a.scale.set(p.body.scale.x*1.12,p.body.scale.y*1.08,p.body.scale.z*1.12);b.position.copy(p.cur.h);
+  if(p.mark){p.mark.material.depthTest=false;p.mark.renderOrder=999}}
+}
 function playerPose(id,d){
  let p=NET.players[id];
  if(!p){p=NET.players[id]=makeAvatar(d.n||'Squirrel');toast(`${d.n||'A squirrel'} joined the room`)}
@@ -825,7 +911,7 @@ function playerPose(id,d){
  ensureCall(id,!!d.m);
 }
 function removePlayer(id){
- const p=NET.players[id];if(p){scene.remove(p.root);toast(`${p.name} left`);delete NET.players[id]}
+ const p=NET.players[id];if(p){scene.remove(p.root);if(p.outline)scene.remove(p.outline);toast(`${p.name} left`);delete NET.players[id]}
  const a=NET.audios[id];if(a){a.srcObject=null;a.remove();delete NET.audios[id]}
  if(NET.calls[id]){try{NET.calls[id].close()}catch(e){}delete NET.calls[id]}
 }
@@ -834,14 +920,15 @@ function drawPlayers(dt){
  const me=camera.getWorldPosition(new THREE.Vector3());
  for(const id in NET.players){
   const p=NET.players[id],d=p.d;if(!d)continue;
-  const vis=d.w=='forest'&&st.where=='forest';p.root.visible=vis;
+  const myHb=st.where=='home'?(visiting||NET.myId):0;const vis=d.w===st.where&&(d.w=='forest'||(d.w=='home'&&d.hb===myHb));p.root.visible=vis;
   const a=NET.audios[id];
   if(!vis){if(a)a.volume=.6;continue}
   const k=Math.min(1,dt*12);
   if(!p.cur)p.cur={h:new THREE.Vector3(...d.h),y:d.h[3],l:d.l?new THREE.Vector3(...d.l):null,r:d.r?new THREE.Vector3(...d.r):null};
   p.cur.h.lerp(_v.set(d.h[0],d.h[1],d.h[2]),k);
   let dy=d.h[3]-p.cur.y;dy=Math.atan2(Math.sin(dy),Math.cos(dy));p.cur.y+=dy*k;
-  const g=groundY(p.cur.h.x,p.cur.h.z),hh=Math.max(.5,p.cur.h.y-g);
+  const g=d.w=='home'?home.position.y:d.bt?WATER+.25:groundY(p.cur.h.x,p.cur.h.z),hh=Math.max(.5,p.cur.h.y-g);
+  extrasFor(p,d,g);
   p.head.position.copy(p.cur.h);p.head.rotation.y=p.cur.y;
   const bh=Math.max(.3,hh-.08);p.body.position.set(p.cur.h.x,g+bh*.5,p.cur.h.z);p.body.rotation.y=p.cur.y;p.body.scale.set(.62,bh,.62);
   p.tag.position.set(p.cur.h.x,p.cur.h.y+.32,p.cur.h.z);
@@ -853,7 +940,8 @@ function drawPlayers(dt){
 }
 function myPose(){
  const h=camera.getWorldPosition(new THREE.Vector3()),f=new THREE.Vector3();camera.getWorldDirection(f);
- const d={t:'p',id:NET.myId,th:[...new Set(st.cheekFrom.filter(Boolean))],n:NET.name,w:st.where,m:NET.stream?1:0,h:[+h.x.toFixed(3),+h.y.toFixed(3),+h.z.toFixed(3),+Math.atan2(-f.x,-f.z).toFixed(3)],l:0,r:0};
+ const hfk=hands.map(h=>h.holding?.userData?.kind).find(k=>k&&FOOD[k].smack)||deskFish||0;
+ const d={t:'p',id:NET.myId,th:[...new Set(st.cheekFrom.filter(Boolean))],hb:st.where=='home'?(visiting||NET.myId):0,hf:hfk,bt:inBoat?eco.boat:0,n:NET.name,w:st.where,m:NET.stream?1:0,h:[+h.x.toFixed(3),+h.y.toFixed(3),+h.z.toFixed(3),+Math.atan2(-f.x,-f.z).toFixed(3)],l:0,r:0};
  if(renderer.xr.isPresenting)for(const hd of hands){if(!hd.gamepad)continue;const p=hd.grip.getWorldPosition(new THREE.Vector3());d[hd.hand=='left'?'l':'r']=[+p.x.toFixed(3),+p.y.toFixed(3),+p.z.toFixed(3)]}
  return d;
 }
@@ -868,6 +956,7 @@ function netSend(m){
 }
 function netTake(item){
  if(item.userData.claimed)return;item.userData.claimed=true;
+ if(item.userData.bid){netSend({t:'btake',bid:item.userData.bid});delete bonus[item.userData.bid];return}
  const i=spawns.indexOf(item.userData.spawn);if(i>=0)netSend({t:'take',i});
 }
 function gotTake(i){
@@ -908,7 +997,7 @@ $('mkroom').onclick=async()=>{
  const tryOpen=()=>{
   const code=genCode();setNet('Making a room…');
   const p=makePeer(hostId(code));NET.peer=p;
-  p.on('open',id=>{NET.on=true;NET.host=true;NET.myId=id;NET.code=code;NET.slots={[id]:0};refreshBurrows();setNet(`Your room code is ${code}. Share it, then press Enter VR or Play.`);roomUI()});
+  p.on('open',id=>{NET.on=true;NET.host=true;NET.myId=id;NET.code=code;NET.joinT=performance.now();NET.slots={[id]:0};refreshBurrows();setNet(`Your room code is ${code}. Share it, then press Enter VR or Play.`);roomUI()});
   p.on('error',e=>{if(e.type=='unavailable-id'){p.destroy();tryOpen()}else if(!NET.on){setNet('Could not make a room ('+e.type+'). Try again.');$('mkroom').disabled=false;$('join').disabled=false}});
   p.on('connection',c=>{
    c.on('open',()=>{NET.conns[c.peer]=c;assignSlot(c.peer);c.send({t:'welcome',time:st.time,food:foodState(),slots:NET.slots,mode:NET.mode});hostSlots();c.send({t:'hoard',id:NET.myId,h:st.hoard});for(const hid in NET.hoards)c.send({t:'hoard',id:hid,h:NET.hoards[hid]});c.send(myPose());for(const id in NET.players)if(NET.players[id].d)c.send(Object.assign({},NET.players[id].d,{id}))});
@@ -925,7 +1014,7 @@ $('join').onclick=async()=>{
  readName();lockRoomButtons();setNet('Asking for the microphone…');await startVoice();setNet('Finding room '+code+'…');
  const p=makePeer();NET.peer=p;
  p.on('open',id=>{NET.myId=id;const c=p.connect(hostId(code),{reliable:true});
-  c.on('open',()=>{NET.on=true;NET.host=false;NET.hostConn=c;NET.code=code;roomUI();c.send(myPose())});
+  c.on('open',()=>{NET.on=true;NET.host=false;NET.hostConn=c;NET.code=code;NET.joinT=performance.now();roomUI();c.send(myPose())});
   c.on('data',clientGot);c.on('close',roomClosed);});
  p.on('error',e=>{if(!NET.on){setNet(e.type=='peer-unavailable'?'No room with that code. Check the letters.':'Could not join ('+e.type+'). Try again.');$('mkroom').disabled=false;$('join').disabled=false;try{p.destroy()}catch(x){}}});
 };
@@ -939,136 +1028,614 @@ function netUpdate(dt){
  drawPlayers(dt);roomUI();
 }
 
-// ---------- BURROWS & STEALING ----------
-// each player in a room gets a burrow hole near the start, with a name sign
-NET.mode='steal';NET.slots={};NET.hoards={};
-const burrows=SLOTS.map((p,i)=>{
- const g=new THREE.Group();const y=groundY(p[0],p[1]);g.position.set(p[0],y,p[1]);
+// ---------- 3D PANELS: buttons you press with the beam (VR) or click (computer) ----------
+const clickables=[];
+function makePanel(w,h,opts={}){
+ const PX=opts.px||300,W=Math.round(w*PX),H=Math.round(h*PX);
+ const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d');
+ const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
+ const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,fog:false}));
+ const P={mesh,cv,cx,tex,W,H,btns:[],title:opts.title||'',draw:opts.draw||null,bg:opts.bg||'#2E1E12',dirty:true,enabled:true};
+ mesh.userData.panel=P;clickables.push(mesh);
+ P.render=()=>{const x=cx;x.clearRect(0,0,W,H);x.fillStyle=P.bg;x.beginPath();x.roundRect(0,0,W,H,Math.min(W,H)*.06);x.fill();
+  x.strokeStyle='rgba(246,235,214,.35)';x.lineWidth=Math.max(3,W*.006);x.stroke();
+  let top=0;if(P.title){x.fillStyle='#F6EBD6';x.font=`bold ${Math.round(H*.075)}px sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(P.title,W/2,H*.08,W*.92);top=H*.16}
+  if(P.draw)P.draw(x,W,H,top);
+  for(const b of P.btns){const bx=b.x*W,by=b.y*H,bw=b.w*W,bh=b.h*H;
+   x.fillStyle=b.dis?'rgba(246,235,214,.12)':(b.col||'#E8A848');x.beginPath();x.roundRect(bx,by,bw,bh,Math.min(bw,bh)*.22);x.fill();
+   x.fillStyle=b.dis?'rgba(246,235,214,.45)':(b.ink||'#2A1A0E');x.textAlign='center';x.textBaseline='middle';
+   const fs=Math.round(bh*(b.sub?.34:.44));x.font=`bold ${fs}px sans-serif`;x.fillText(b.label,bx+bw/2,by+bh*(b.sub?.36:.52),bw*.92);
+   if(b.sub){x.font=`${Math.round(bh*.26)}px sans-serif`;x.fillText(b.sub,bx+bw/2,by+bh*.72,bw*.92)}}
+  tex.needsUpdate=true;P.dirty=false};
+ P.click=(uv)=>{const px=uv.x,py=1-uv.y;for(const b of P.btns)if(!b.dis&&px>=b.x&&px<=b.x+b.w&&py>=b.y&&py<=b.y+b.h){b.on&&b.on();sfxClick();P.dirty=true;return true}return false};
+ return P;
+}
+function sfxClick(){try{for(const h of hands)h.gamepad?.hapticActuators?.[0]?.pulse(.25,20)}catch(e){}}
+const panelsLive=[];
+function refreshPanels(){for(const m of clickables){const P=m.userData.panel;if(P&&P.live)P.live();if(P&&P.dirty)P.render()}}
+// other world things you can point at and press (plants, water...) register a handler
+const pointables=[]; // {obj, test?:()=>bool, on:(hit,h)=>void}
+function visibleChain(o){while(o){if(!o.visible)return false;o=o.parent}return true}
+function hitClickable(raycaster){
+ const live=clickables.filter(m=>visibleChain(m));const objs=pointables.filter(p=>visibleChain(p.obj)&&(!p.test||p.test())).map(p=>p.obj);
+ const hits=raycaster.intersectObjects([...live,...objs],true);
+ for(const h of hits){let o=h.object;while(o&&!o.userData.panel&&!objs.includes(o))o=o.parent;if(!o)continue;
+  if(o.userData.panel)return {panel:o.userData.panel,hit:h};const p=pointables.find(p=>p.obj===o);if(p&&(!p.accept||p.accept(h)))return {pt:p,hit:h}}
+ return null;
+}
+function doClick(raycaster,h){const r=hitClickable(raycaster);if(!r)return false;if(r.panel)return r.panel.click(r.hit.uv);r.pt.on(r.hit,h);return true}
+// VR: trigger on a panel or pointable comes first
+function xrClick(h){if(typeof fishing!='undefined'&&fishing.on){reel();return true}h.ctrl.getWorldPosition(tmpV);h.ctrl.getWorldQuaternion(rq);rd.set(0,0,-1).applyQuaternion(rq);xrRay.set(tmpV,rd);xrRay.far=14;xrRay.camera=camera;const ok=doClick(xrRay,h);xrRay.far=6;return ok}
+function xrHover(h){h.ctrl.getWorldPosition(tmpV);h.ctrl.getWorldQuaternion(rq);rd.set(0,0,-1).applyQuaternion(rq);xrRay.set(tmpV,rd);xrRay.far=14;xrRay.camera=camera;const r=hitClickable(xrRay);xrRay.far=6;return !!r}
+// computer: click in the middle of the screen
+function deskClick(){if(typeof fishing!='undefined'&&fishing.on){reel();return true}ray.setFromCamera({x:0,y:0},camera);ray.far=14;const ok=doClick(ray,null);ray.far=6;return ok}
+// big message banner (announcements, alerts)
+const banner=(()=>{const P=makePanel(1.6,.32,{px:400,bg:'rgba(46,30,18,.92)'});clickables.splice(clickables.indexOf(P.mesh),1);P.mesh.renderOrder=999;P.mesh.material.depthTest=false;P.mesh.visible=false;camera.add(P.mesh);P.mesh.position.set(0,.28,-1.4);
+ P.t=0;P.show=(txt,sec=5,col)=>{P.draw=(x,W,H)=>{x.fillStyle=col||'#F2C23A';x.font=`bold ${Math.round(H*.32)}px sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(txt,W/2,H/2,W*.94)};P.render();P.mesh.visible=true;P.t=sec;
+  toast(txt)};return P})();
+
+// ---------- BURROW HOLES + STEALING ----------
+NET.mode='steal';NET.slots={};NET.hoards={};NET.gardens={};NET.joinT=performance.now();
+const winMats=[];
+// burrow holes in the ground near the start; each garden sits just behind its hole
+const HOLES=SLOTS.map(p=>({x:p[0],z:p[1],a:p[0]>0?Math.PI/2:-Math.PI/2}));
+const PLOTS=HOLES.map(H=>({x:H.x+Math.sign(H.x)*4.6,z:H.z,a:H.a}));
+const burrowHoles=HOLES.map((H,i)=>{
+ const g=new THREE.Group();const y=groundY(H.x,H.z);g.position.set(H.x,y,H.z);g.rotation.y=H.a;forest.add(g);
  const mound=new THREE.Mesh(new THREE.SphereGeometry(1.25,20,10,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:0x6E4A2C}));mound.scale.y=.32;g.add(mound);
  const hole=new THREE.Mesh(new THREE.CircleGeometry(.62,24),new THREE.MeshBasicMaterial({color:0x120A05}));hole.rotation.x=-Math.PI/2;hole.position.y=.41;g.add(hole);
  const rim=new THREE.Mesh(new THREE.TorusGeometry(.64,.09,8,24),new THREE.MeshLambertMaterial({color:0x4E3220}));rim.rotation.x=-Math.PI/2;rim.position.y=.4;g.add(rim);
- // little sign
  const post=new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,1.1,6),new THREE.MeshLambertMaterial({color:0x6A4A30}));post.position.set(1.15,.55,0);g.add(post);
- const sc=document.createElement('canvas');sc.width=256;sc.height=96;const sTex=new THREE.CanvasTexture(sc);sTex.colorSpace=THREE.SRGBColorSpace;
- const board=new THREE.Mesh(new THREE.BoxGeometry(.9,.34,.05),[0,0,0,0,0,0].map((_,k)=>new THREE.MeshLambertMaterial(k==4||k==5?{map:sTex}:{color:0x8A6040})));
- board.position.set(1.15,1.05,0);g.add(board);
- g.lookAt(0,y,8);g.visible=false;forest.add(g);
- return {g,p,hole,sc,sTex,text:'',owner:null};
+ const sc=document.createElement('canvas');sc.width=320;sc.height=96;const tex=new THREE.CanvasTexture(sc);tex.colorSpace=THREE.SRGBColorSpace;
+ const board=new THREE.Mesh(new THREE.PlaneGeometry(1.05,.32),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));board.position.set(1.15,1.08,0);board.rotation.y=-Math.PI/2+.5;g.add(board);
+ const out=new THREE.Vector3(H.x-Math.sign(H.x)*1.9,0,H.z+.6);
+ return {g,sc,tex,text:'',slot:i,owner:null,front:out,x:H.x,z:H.z};
 });
-function signText(b,txt){if(b.text===txt)return;b.text=txt;const x=b.sc.getContext('2d');x.fillStyle='#C9A26A';x.fillRect(0,0,256,96);x.strokeStyle='#5A3A22';x.lineWidth=8;x.strokeRect(4,4,248,88);
- x.fillStyle='#3A2414';x.font='bold 40px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,128,50,230);b.sTex.needsUpdate=true}
+function plateText(d,txt,col){if(d.text===txt)return;d.text=txt;const x=d.sc.getContext('2d');x.fillStyle=col||'#C9A26A';x.fillRect(0,0,320,96);x.strokeStyle='#5A3A22';x.lineWidth=8;x.strokeRect(4,4,312,88);
+ x.fillStyle='#3A2414';x.font='bold 36px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,160,50,296);d.tex.needsUpdate=true}
+// --- room helpers ---
 function mySlot(){return NET.on?NET.slots[NET.myId]:0}
 function nameOf(id){if(id===NET.myId||!NET.on)return NET.name||'You';return NET.players[id]?.name||'Squirrel'}
+const protLeft=()=>Math.max(0,180-(performance.now()-NET.joinT)/1000,(lockUntil-performance.now())/1000);
+let lockUntil=0,stealCoolUntil=0,robbedAt=-1e9;
+function protOf(id){if(!NET.on||id===NET.myId)return protLeft();return NET.players[id]?.d?.pr||0}
+const fmtT=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 function refreshBurrows(){
  const own={};if(NET.on)for(const id in NET.slots)own[NET.slots[id]]=id;else own[0]=NET.myId||'me';
- burrows.forEach((b,i)=>{const id=own[i];b.owner=id||null;b.g.visible=!!id;if(id){const mine=!NET.on||id===NET.myId;signText(b,mine?(NET.on?NET.name+' (you)':'Your burrow'):nameOf(id)+"'s")}});
+ burrowHoles.forEach((d,i)=>{const id=own[i];d.owner=id||null;
+  if(!id){plateText(d,'(empty)','#B89A70');return}
+  const mine=!NET.on||id===NET.myId;const pr=NET.on&&NET.mode=='steal'?protOf(id):0;
+  plateText(d,(mine?'Your burrow':nameOf(id)+"'s")+(pr>0?'  🛡'+fmtT(pr):''),mine?'#E8C878':'#C9A26A')});
 }
 refreshBurrows();
 const myLoot=()=>st.cheekFrom.filter(Boolean);
-// visiting someone else's burrow reuses the home room with their jars
+// --- going places ---
 let holeCool=0;
-function enterBurrow(b){
- const out=new THREE.Vector3(b.p[0],0,b.p[1]);const toSpawn=new THREE.Vector3(0,0,8).sub(out).setY(0).normalize().multiplyScalar(2.2);out.add(toSpawn);
- if(b.owner===NET.myId||!NET.on){holeEntry=true;toggleHome();holeEntry=false;if(st.where=='home')st.fpos=[out.x,groundY(out.x,out.z),out.z];return}
- for(const h of (typeof hands!='undefined'?hands:[]))h.anchor=null;
- st.fpos=[out.x,groundY(out.x,out.z),out.z];st.fyaw=yaw;visiting=b.owner;st.where='home';forest.visible=false;home.visible=true;
- basketItems.forEach(m=>m.visible=false);
- rig.position.set(0,0,-998.6);yaw=0;scene.fog.far=1e5;scene.fog.near=1e5;refreshJars();
- toast(NET.mode=='cozy'?`Visiting ${nameOf(b.owner)}'s burrow (cozy room: just looking!)`:`You're in ${nameOf(b.owner)}'s burrow! Point at a jar and pull the trigger to steal. Y gets you out.`);
+function setPlace(w){st.where=w;forest.visible=w=='forest';home.visible=w=='home';if(w!='forest'){scene.fog.far=1e5;scene.fog.near=1e5}
+ for(const h of (typeof hands!='undefined'?hands:[]))h.anchor=null;bvy=0;climbing=false;climbT=null;onGround=true;if(typeof pushMom!='undefined')pushMom.set(0,0,0)}
+function outsideHole(d){setPlace('forest');rig.position.set(d.front.x,groundY(d.front.x,d.front.z),d.front.z);yaw=0;holeCool=1.5}
+function enterBurrow(d){
+ if(d.owner===NET.myId||!NET.on){holeEntry=true;toggleHome();holeEntry=false;if(st.where=='home')st.fpos=[d.front.x,groundY(d.front.x,d.front.z),d.front.z];return}
+ st.fpos=[d.front.x,groundY(d.front.x,d.front.z),d.front.z];st.fyaw=yaw;visiting=d.owner;setPlace('home');
+ basketItems.forEach(m=>m.visible=false);rig.position.set(0,0,-998.6);yaw=0;refreshJars();
+ const pr=NET.mode=='steal'?protOf(d.owner):0;
+ toast(NET.mode=='cozy'?`Visiting ${nameOf(d.owner)}'s burrow (cozy room: just looking!)`:pr>0?`${nameOf(d.owner)}'s burrow is protected for ${fmtT(pr)}. Just looking!`:`You're in ${nameOf(d.owner)}'s burrow! Point at a jar and pull the trigger to steal. Y gets you out.`);
 }
-function leaveVisit(){
- visiting=null;st.where='home';basketItems.forEach(m=>m.visible=true);
- st.where='forest';home.visible=false;forest.visible=true;rig.position.set(...st.fpos);yaw=st.fyaw;refreshJars();holeCool=1.2;
- if(myLoot().length)toast('Run back to YOUR burrow to keep the food!');
-}
+function leaveVisit(){const d=burrowHoles.find(d=>d.owner===visiting);visiting=null;basketItems.forEach(m=>m.visible=true);
+ if(d)outsideHole(d);else{setPlace('forest');rig.position.set(...st.fpos)}refreshJars();
+ if(myLoot().length)toast('Run back to YOUR hole to keep the food!')}
 function stealFrom(jk){
  if(NET.mode=='cozy'){toast('This is a cozy room, so no stealing. Just looking!');return}
+ const pr=protOf(visiting);if(pr>0){toast(`This burrow is protected for ${fmtT(pr)}.`);return}
+ if(performance.now()<stealCoolUntil){toast(`You got caught! Wait ${Math.ceil((stealCoolUntil-performance.now())/1000)}s before stealing again.`);return}
+ if(jk=='morel'){toast('The morel is under a safe glass dome. It can never be stolen!');return}
  const h=NET.hoards[visiting]||{};
  if(!(h[jk]>0)){toast(`Their ${FOOD[jk].name.toLowerCase()} jar is empty.`);return}
- if(st.cheeks.length>=10){toast('Your cheeks are full! Press Y to get out and run home.');return}
+ if(st.cheeks.length>=cheekMax()){toast('Your cheeks are full! Press Y to get out and run to your own hole.');return}
  h[jk]--;refreshJars();st.cheeks.push(jk);st.cheekFrom.push(visiting);
  netSend({t:'steal',to:visiting,by:NET.myId,k:jk});
- toast(`Stole a ${FOOD[jk].name.toLowerCase()}! Press Y to get out, then run to your burrow.`);
+ toast(`Stole a ${FOOD[jk].name.toLowerCase()}! Press Y to get out, then run to your own hole.`);
 }
 function secureLoot(){
  const by={};st.cheekFrom.forEach(o=>{if(o)by[o]=(by[o]||0)+1});
  let n=0;for(const o in by){n+=by[o];netSend({t:'secured',to:o,by:NET.myId,n:by[o]})}
  if(n)setTimeout(()=>toast(`You got away with ${n} stolen food${n>1?'s':''}! Sort them into your jars.`),900);
 }
-function broadcastHoard(){if(NET.on)netSend({t:'hoard',id:NET.myId,h:st.hoard})}
-// thief marker above a squirrel carrying someone's food
+function broadcastHoard(){if(NET.on)netSend({t:'hoard',id:NET.myId,h:st.hoard,g:gardenState()})}
+// thieves glow red with a "!" and can be hit
 const markTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#D8452B';x.beginPath();x.arc(32,32,28,0,7);x.fill();x.fillStyle='#FFF4E0';x.font='bold 44px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('!',32,35);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
 const thiefMat=new THREE.MeshLambertMaterial({color:0xC0442A,emissive:0x601808});
 let hitCool=0;const alerted={};
-function hitThief(id){if(hitCool>0)return;hitCool=1;netSend({t:'hit',to:id,by:NET.myId});toast(`Got ${nameOf(id)}! Your food is coming back.`)}
+function hitThief(id,h){if(hitCool>0)return;hitCool=.8;const f=heldFishPower(h);const pw=f?f.p:1;
+ const p=NET.players[id];const c=camera.getWorldPosition(new THREE.Vector3());const dx=(p?.cur?.h.x??c.x)-c.x,dz=(p?.cur?.h.z??c.z)-c.z,L=Math.hypot(dx,dz)||1;
+ netSend({t:'hit',to:id,by:NET.myId,p:pw,dx:dx/L,dz:dz/L});
+ banner.show(f?`🐟 SMACK! ${FOOD[f.k].name} (power ${pw})`:`👋 Slap!`,2,f?RAR_COL[FOOD[f.k].rar]:'#F2C23A');toast(`You got ${nameOf(id)}! The stolen food goes back.`)}
 function tryHitLook(){
  if(!NET.on)return false;ray.setFromCamera({x:0,y:0},camera);
- for(const id in NET.players){const p=NET.players[id];if(!p.d?.th?.includes(NET.myId)||!p.root.visible)continue;
-  if(ray.intersectObject(p.root,true).some(h=>h.distance<4)){hitThief(id);return true}}
+ for(const id in NET.players){const p=NET.players[id];if(!(p.d?.th?.length)||!p.root.visible)continue;
+  if(ray.intersectObject(p.root,true).some(h=>h.distance<4)){hitThief(id,null);return true}}
  return false;
 }
 function burrowMsg(d){
  if(d.t=='slots'){NET.slots=d.m;NET.mode=d.mode||NET.mode;refreshBurrows()}
- if(d.t=='hoard'&&d.id&&d.id!==NET.myId){NET.hoards[d.id]=Object.assign({},d.h);if(visiting===d.id)refreshJars()}
+ if(d.t=='hoard'&&d.id&&d.id!==NET.myId){NET.hoards[d.id]=Object.assign({},d.h);if(d.g)NET.gardens[d.id]=d.g;if(visiting===d.id)refreshJars()}
+ if(typeof otherMsg=='function')otherMsg(d);
  if(d.to!==NET.myId)return;
- if(d.t=='steal'){st.hoard[d.k]=Math.max(0,(st.hoard[d.k]||0)-1);save();if(st.where=='home'&&!visiting)refreshJars();
-  toast(`⚠ ${nameOf(d.by)} is stealing your ${FOOD[d.k].name.toLowerCase()}! Find them and hit them!`);
+ if(d.t=='steal'){st.hoard[d.k]=Math.max(0,(st.hoard[d.k]||0)-1);save();if(st.where=='home'&&!visiting)refreshJars();robbedAt=performance.now();
+  banner.show(`⚠ ${nameOf(d.by)} is stealing your ${FOOD[d.k].name.toLowerCase()}!`,4,'#FF8A6A');toast(`Run to the burrow holes and hit ${nameOf(d.by)} to get it back! (Y from home takes you to your hole)`);
   try{for(const h of hands)h.gamepad?.hapticActuators?.[0]?.pulse(.8,200)}catch(e){}}
- if(d.t=='hit'){const ks=[];for(let i=st.cheeks.length-1;i>=0;i--)if(st.cheekFrom[i]===d.by){ks.push(st.cheeks[i]);st.cheeks.splice(i,1);st.cheekFrom.splice(i,1)}
-  if(ks.length){netSend({t:'return',to:d.by,by:NET.myId,ks});
-   if(visiting)leaveVisit();if(st.where=='forest'){rig.position.set(0,groundY(0,8),8);pushMom.set(0,0,0);bvy=0}
-   toast(`${nameOf(d.by)} caught you! Their food went back, and you're back at the start.`)}}
- if(d.t=='return'){for(const k of d.ks)st.hoard[k]=(st.hoard[k]||0)+1;save();if(st.where=='home'&&!visiting)refreshJars();toast(`You got ${d.ks.length} food${d.ks.length>1?'s':''} back from ${nameOf(d.by)}!`)}
- if(d.t=='secured')toast(`${nameOf(d.by)} got away with ${d.n} of your food${d.n>1?'s':''}. Get them next time!`);
+ if(d.t=='hit'){const back={};for(let i=st.cheeks.length-1;i>=0;i--)if(st.cheekFrom[i]){(back[st.cheekFrom[i]]=back[st.cheekFrom[i]]||[]).push(st.cheeks[i]);st.cheeks.splice(i,1);st.cheekFrom.splice(i,1)}
+  if(Object.keys(back).length){for(const o in back)netSend({t:'return',to:o,by:NET.myId,ks:back[o]});stealCoolUntil=performance.now()+60000;
+   if(visiting){const hole=burrowHoles.find(x=>x.owner===visiting);visiting=null;basketItems.forEach(m=>m.visible=true);refreshJars();if(hole)outsideHole(hole)}
+   const pw=d.p||1;pushMom.set((d.dx||0)*(2+pw*1.1),0,(d.dz||0)*(2+pw*1.1));bvy=3+pw*.45;onGround=false;
+   banner.show(`💥 ${nameOf(d.by)} slapped you${pw>1?' with a fish':''}! The food went back.`,3,'#FF8A6A');toast("You can't steal for 60 seconds.")}}
+ if(d.t=='return'){for(const k of d.ks)st.hoard[k]=(st.hoard[k]||0)+1;save();if(st.where=='home'&&!visiting)refreshJars();toast(`${d.ks.length} of your food${d.ks.length>1?'s':''} came back from ${nameOf(d.by)}!`)}
+ if(d.t=='secured'){lockUntil=performance.now()+120000;toast(`${nameOf(d.by)} got away with ${d.n} of your food${d.n>1?'s':''}. Your burrow is locked safe for 2 minutes.`)}
 }
 let hoardT=0,signT=0;
 function burrowUpdate(dt){
  holeCool=Math.max(0,holeCool-dt);hitCool=Math.max(0,hitCool-dt);
- // walk into a burrow hole to go in
- if(st.where=='forest'&&holeCool<=0){const c=camera.getWorldPosition(new THREE.Vector3());
-  for(const b of burrows){if(!b.g.visible)continue;if(Math.hypot(c.x-b.p[0],c.z-b.p[1])<.75){holeCool=1.5;enterBurrow(b);break}}}
+ if(holeCool<=0&&st.where=='forest'){const c=camera.getWorldPosition(new THREE.Vector3());
+  for(const d of burrowHoles){if(!d.owner)continue;if(Math.hypot(c.x-d.x,c.z-d.z)<.75){holeCool=1.5;enterBurrow(d);break}}}
+ signT-=dt;if(signT<=0){signT=1;refreshBurrows()}
  if(NET.on){
   hoardT-=dt;if(hoardT<=0){hoardT=3;broadcastHoard()}
-  signT-=dt;if(signT<=0){signT=2;refreshBurrows()}
-  // thieves: red glow + "!" (and hit them if they stole from you)
   for(const id in NET.players){const p=NET.players[id];const th=p.d?.th||[];const isThief=th.length>0;
    if(!p.mark){p.mark=new THREE.Sprite(new THREE.SpriteMaterial({map:markTex,depthWrite:false}));p.mark.scale.set(.32,.32,1);p.root.add(p.mark);p.baseMat=p.head.children[0].material}
    p.mark.visible=isThief&&p.root.visible;if(p.cur)p.mark.position.set(p.cur.h.x,p.cur.h.y+.6,p.cur.h.z);
-   const m=isThief?thiefMat:p.baseMat;p.root.traverse(o=>{if(o.isMesh&&o.material!==m)o.material=m});
-   if(th.includes(NET.myId)){
-    if(!alerted[id]){alerted[id]=1;toast(`${p.name} has your food! Hit them to get it back.`)}
-    if(renderer.xr.isPresenting&&p.root.visible&&p.cur)for(const h of hands){if(!h.gamepad)continue;h.grip.getWorldPosition(tmpV);
-     const sp=h.hv?h.hv.length():0;const body=p.body.position;
-     if((tmpV.distanceTo(p.cur.h)<.45||tmpV.distanceTo(body)<.55)&&sp>1.0)hitThief(id)}
-   }else alerted[id]=0;
+   const m=isThief?thiefMat:p.baseMat;p.root.traverse(o=>{if(o.isMesh&&o.material!==m&&o!==p.mark&&!o.userData.keepMat)o.material=m});
+   if(th.includes(NET.myId)){if(!alerted[id]){alerted[id]=1;toast(`${p.name} has your food! They're outlined in red. Slap them (a fish hits harder)!`)}}else alerted[id]=0;
+   // anyone carrying stolen food can be slapped, so you can protect your friends too
+   if(isThief&&renderer.xr.isPresenting&&p.root.visible&&p.cur)for(const h of hands){if(!h.gamepad)continue;h.grip.getWorldPosition(tmpV);
+    const sp=h.hv?h.hv.length():0;const reach=h.holding?.userData?.kind?.7:.45;if((tmpV.distanceTo(p.cur.h)<reach||tmpV.distanceTo(p.body.position)<reach+.1)&&sp>1.0)hitThief(id,h)}
   }
  }
- // track hand speed for hitting
  if(renderer.xr.isPresenting)for(const h of hands){if(!h.gamepad)continue;h.grip.getWorldPosition(tmpV);if(!h.hp)h.hp=tmpV.clone();h.hv.copy(tmpV).sub(h.hp).divideScalar(Math.max(dt,1e-3));h.hp.copy(tmpV)}
+ for(const m of winMats)m.color.setHex(isNight()?0xFFC060:0xE8B060);
 }
-// room mode buttons (stealing / cozy)
 function setMode(m){NET.mode=m;$('mSteal').classList.toggle('sel',m=='steal');$('mCozy').classList.toggle('sel',m=='cozy')}
 $('mSteal').onclick=()=>setMode('steal');$('mCozy').onclick=()=>setMode('cozy');setMode('steal');
 function assignSlot(id){const used=new Set(Object.values(NET.slots));for(let i=0;i<SLOTS.length;i++)if(!used.has(i)){NET.slots[id]=i;return}}
 function hostSlots(){netSend({t:'slots',m:NET.slots,mode:NET.mode});refreshBurrows()}
 
+// ---------- MONEY, SEED SHOP, GARDENS ----------
+const eco=Object.assign({coins:50,seeds:{},garden:[],boats:[],boat:null,rods:['twig'],stones:[],admin:false,seedSel:null},(()=>{try{return JSON.parse(localStorage.getItem('hoarding-eco')||'{}')}catch(e){return {}}})());
+const saveEco=()=>{try{localStorage.setItem('hoarding-eco',JSON.stringify(eco))}catch(e){}};
+const cheekMax=()=>10;
+const SEEDS={
+ cabbage:{price:20,grow:45,chance:1,qty:[3,6]},
+ lettuce:{price:20,grow:45,chance:1,qty:[3,6]},
+ carrot:{price:75,grow:90,chance:.65,qty:[2,4]},
+ pumpkin:{price:260,grow:180,chance:.35,qty:[1,3]},
+ goldacorn:{price:3000,grow:300,chance:.07,qty:[1,1]},
+ rainbowstone:{price:0,grow:240,chance:0,qty:[0,0],noshop:true},
+};
+const SHOP_KEYS=Object.keys(SEEDS).filter(k=>!SEEDS[k].noshop);
+const incomePerMin=()=>KEYS.reduce((s,k)=>s+(st.hoard[k]||0)*RAR_VAL[FOOD[k].rar],0);
+// seed shop: same stock for everyone, new stock every 2 minutes
+const SHOP_MS=120000;let shopSlot=-1,shopStock={};
+function rollStock(slot){let s=slot*9301+49297;const r=()=>{s=(s*233280+12345)%2147483647;return (s%100000)/100000};const out={};
+ for(const k of SHOP_KEYS){const S=SEEDS[k];out[k]=r()<S.chance?S.qty[0]+Math.floor(r()*(S.qty[1]-S.qty[0]+1)):0}return out}
+function shopTick(){const slot=Math.floor(Date.now()/SHOP_MS);if(slot!==shopSlot){const first=shopSlot<0;shopSlot=slot;shopStock=rollStock(slot);
+ if(!first){toast('🌱 The seed shop has new seeds!'+(shopStock.goldacorn?' A GOLDEN ACORN seed is in stock!':''));if(shopStock.goldacorn)banner.show('✨ Golden acorn seed in the shop! ✨',4)}}}
+shopTick();
+function buySeed(k){const S=SEEDS[k];if(!(shopStock[k]>0)){toast('Sold out! New seeds soon.');return}
+ if(eco.coins<S.price){toast(`You need ${S.price} 🌰 for that (you have ${Math.floor(eco.coins)}).`);return}
+ eco.coins-=S.price;shopStock[k]--;eco.seeds[k]=(eco.seeds[k]||0)+1;saveEco();toast(`Bought a ${FOOD[k].name.toLowerCase()} seed! Plant it in your garden behind your burrow hole.`)}
+const shopPanel=makePanel(2.4,2.2,{title:'🌱 Seed Shop',px:260});
+// market stall near the start
+const STALL=(()=>{const x=4.5,z=17;const g=new THREE.Group();g.position.set(x,groundY(x,z),z);g.rotation.y=Math.PI+.35;forest.add(g);return g})();
+{const w=c=>new THREE.MeshLambertMaterial({color:c});
+ const counter=new THREE.Mesh(new THREE.BoxGeometry(3,1,1),w(0x8A5A34));counter.position.set(0,.5,0);STALL.add(counter);
+ for(const s of[-1,1]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.07,.08,3.2,6),w(0x6A4A30));p.position.set(s*1.45,1.6,-.4);STALL.add(p)}
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(3.4,.12,1.8),w(0x7E8448));roof.position.set(0,3.2,0);roof.rotation.x=-.18;STALL.add(roof);
+ for(let i=0;i<6;i++){const st2=new THREE.Mesh(new THREE.BoxGeometry(.56,.3,.05),w(i%2?0xE8D6B0:0xB84A3A));st2.position.set(-1.4+i*.56,3.0,.9);STALL.add(st2)}
+ for(let i=0;i<5;i++){const f=foodMesh(['cabbage','lettuce','carrot','pumpkin','goldacorn'][i]);f.scale.setScalar(2);f.position.set(-1.1+i*.55,1.02,.25);STALL.add(f)}}
+shopPanel.mesh.position.set(0,2.05,-.42);STALL.add(shopPanel.mesh);
+shopPanel.live=()=>{const left=SHOP_MS-(Date.now()%SHOP_MS);const key=SHOP_KEYS.map(k=>shopStock[k]).join()+Math.floor(eco.coins)+Math.floor(left/1000);if(key===shopPanel._k)return;shopPanel._k=key;
+ shopPanel.btns=SHOP_KEYS.map((k,i)=>({x:.66,y:.17+i*.135,w:.3,h:.11,label:shopStock[k]>0?`Buy ${SEEDS[k].price} 🌰`:'Sold out',dis:!(shopStock[k]>0)||eco.coins<SEEDS[k].price,on:()=>buySeed(k)}));
+ shopPanel.draw=(x,W,H)=>{SHOP_KEYS.forEach((k,i)=>{const y=(.17+i*.135+.055)*H;x.textAlign='left';x.textBaseline='middle';x.fillStyle=RAR_COL[FOOD[k].rar];x.font=`bold ${H*.05}px sans-serif`;x.fillText(FOOD[k].name,W*.05,y-H*.018);
+   x.fillStyle='rgba(246,235,214,.75)';x.font=`${H*.032}px sans-serif`;x.fillText(`${FOOD[k].rar} · grows in ${SEEDS[k].grow>=60?SEEDS[k].grow/60+' min':SEEDS[k].grow+'s'} · in stock: ${shopStock[k]||0}`,W*.05,y+H*.03)});
+  x.textAlign='center';x.fillStyle='#F2C23A';x.font=`bold ${H*.045}px sans-serif`;x.fillText(`You have ${Math.floor(eco.coins)} 🌰   ·   new seeds in ${fmtT(left/1000)}`,W/2,H*.9)};
+ shopPanel.dirty=true};
+// ---- gardens just behind each burrow hole ----
+const plots=PLOTS.map((P,i)=>{const g=new THREE.Group();g.position.set(P.x,groundY(P.x,P.z),P.z);g.rotation.y=P.a;forest.add(g);
+ const bed=new THREE.Mesh(new THREE.BoxGeometry(3.4,.3,3.4),new THREE.MeshLambertMaterial({color:0x7A5236}));bed.position.y=.15;g.add(bed);
+ const soil=new THREE.Mesh(new THREE.BoxGeometry(3.1,.06,3.1),new THREE.MeshLambertMaterial({color:0x4A3020}));soil.position.y=.31;g.add(soil);
+ const sc=document.createElement('canvas');sc.width=320;sc.height=96;const tex=new THREE.CanvasTexture(sc);tex.colorSpace=THREE.SRGBColorSpace;
+ const post=new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,1,6),new THREE.MeshLambertMaterial({color:0x6A4A30}));post.position.set(0,.5,1.85);g.add(post);
+ const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.1,.33),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));sign.position.set(0,1.05,1.86);g.add(sign);
+ const plants=new THREE.Group();plants.position.y=.34;g.add(plants);
+ const pouch=makePanel(1.1,.95,{title:'Your seeds',px:300});pouch.mesh.position.set(1.95,.9,1.3);pouch.mesh.rotation.y=Math.PI*.25;g.add(pouch.mesh);
+ return {g,soil,sc,tex,text:'',plants,pouch,owner:null,key:''}});
+function plotOwnerIdx(){const own={};if(NET.on)for(const id in NET.slots)own[NET.slots[id]]=id;else own[0]=NET.myId||'me';return own}
+const myPlot=()=>plots[mySlot()??0];
+const gardenState=()=>eco.garden.map(p=>[p.k,+p.x.toFixed(2),+p.z.toFixed(2),p.t0,p.last||0]);
+function readyAt(p){return Math.max(p.t0,p.last||0)+SEEDS[p.k].grow*1000}
+function plantMesh(k,frac,ready){
+ const g=new THREE.Group();const m=c=>new THREE.MeshLambertMaterial({color:c});
+ if(frac<1){const s=new THREE.Mesh(new THREE.ConeGeometry(.05+.1*frac,.15+.4*frac,6),m(0x6E9A3A));s.position.y=(.15+.4*frac)/2;g.add(s);
+  const l=new THREE.Mesh(new THREE.SphereGeometry(.05+.08*frac,6,5),m(0x8EB44E));l.position.y=.1+.3*frac;l.scale.y=.4;g.add(l);return g}
+ if(k=='goldacorn'||k=='rainbowstone'){const tr=new THREE.Mesh(new THREE.CylinderGeometry(.06,.1,1.2,7),m(0x7A5236));tr.position.y=.6;g.add(tr);
+  for(let i=0;i<4;i++){const b=new THREE.Mesh(blobGeo,new THREE.MeshLambertMaterial({color:k=='goldacorn'?0x8E9A3E:0x7A5AA8,vertexColors:true}));b.position.set(Math.sin(i*1.6)*.3,1.25+(i%2)*.15,Math.cos(i*1.6)*.3);b.scale.setScalar(.4);g.add(b)}
+ }else{const base=new THREE.Mesh(new THREE.SphereGeometry(.22,8,6,0,Math.PI*2,0,Math.PI/2),m(0x5E8A36));base.scale.y=.5;g.add(base)}
+ if(ready){const f=foodMesh(k);f.scale.setScalar(2.2);f.position.y=k=='goldacorn'||k=='rainbowstone'?1.05:.12;g.add(f);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:k=='goldacorn'?0xFFD040:0xFFF0C0,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));sp.scale.setScalar(.5);sp.position.y=f.position.y+.15;g.add(sp)}
+ return g;
+}
+function drawPlot(P,list,mine){
+ const now=Date.now();const key=JSON.stringify(list.map(p=>[p[0],p[1],p[2],Math.min(1,Math.floor((now-p[3])/(SEEDS[p[0]].grow*1000)*5)/5),now>=Math.max(p[3],p[4]||0)+SEEDS[p[0]].grow*1000]));
+ if(key===P.key)return;P.key=key;P.plants.clear();
+ list.forEach((p,i)=>{const frac=Math.min(1,(now-p[3])/(SEEDS[p[0]].grow*1000));const ready=now>=Math.max(p[3],p[4]||0)+SEEDS[p[0]].grow*1000;
+  const pm=plantMesh(p[0],frac,ready);pm.position.set(p[1],0,p[2]);pm.userData.pi=i;pm.userData.mine=mine;P.plants.add(pm)});
+}
+function plantSeed(P,hit){
+ const k=eco.seedSel;if(!k||!(eco.seeds[k]>0)){toast('Pick a seed from "Your seeds" next to your garden first.');return}
+ const lp=P.g.worldToLocal(hit.point.clone());if(Math.abs(lp.x)>1.4||Math.abs(lp.z)>1.4)return;
+ if(eco.garden.length>=9){toast('Your garden is full (9 plants).');return}
+ if(eco.garden.some(p=>Math.hypot(p.x-lp.x,p.z-lp.z)<.6)){toast('Too close to another plant.');return}
+ eco.seeds[k]--;eco.garden.push({k,x:lp.x,z:lp.z,t0:Date.now(),last:0});if(!(eco.seeds[k]>0))eco.seedSel=null;saveEco();broadcastHoard();
+ toast(`Planted ${FOOD[k].name.toLowerCase()}! It'll be ready in ${SEEDS[k].grow>=60?SEEDS[k].grow/60+' min':SEEDS[k].grow+' seconds'}.`)}
+function harvest(pi){const p=eco.garden[pi];if(!p)return;const now=Date.now();
+ if(now<readyAt(p)){toast(`Still growing: ${Math.ceil((readyAt(p)-now)/1000)}s left.`);return}
+ if(st.cheeks.length>=cheekMax()){toast('Your cheeks are full! Take them home first.');return}
+ p.last=now;st.cheeks.push(p.k);st.cheekFrom.push(null);saveEco();broadcastHoard();
+ toast(`Picked a ${FOOD[p.k].name.toLowerCase()}! Stuffed in your cheeks. It'll grow another one.`);if(p.k=='goldacorn')banner.show('✨ Golden acorn! ✨',3)}
+plots.forEach((P,i)=>{
+ pointables.push({obj:P.soil,test:()=>P===myPlot()&&!!eco.seedSel,on:(hit)=>plantSeed(P,hit)});
+ pointables.push({obj:P.plants,test:()=>P===myPlot(),on:(hit)=>{let o=hit.object;while(o&&o.userData.pi===undefined)o=o.parent;if(o)harvest(o.userData.pi)}});
+});
+let ecoT=0,plotT=0;
+function econUpdate(dt){
+ shopTick();
+ ecoT+=dt;if(ecoT>=1){eco.coins+=incomePerMin()/60*ecoT;ecoT=0;if(Math.random()<.1)saveEco()}
+ plotT-=dt;if(plotT<=0){plotT=.5;const own=plotOwnerIdx();
+  plots.forEach((P,i)=>{const id=own[i];P.owner=id||null;P.g.visible=!!id;if(!id)return;const mine=P===myPlot();
+   const txt=mine?'Your garden':nameOf(id)+"'s garden";if(P.text!==txt){P.text=txt;const x=P.sc.getContext('2d');x.fillStyle='#C9A26A';x.fillRect(0,0,320,96);x.strokeStyle='#5A3A22';x.lineWidth=8;x.strokeRect(4,4,312,88);x.fillStyle='#3A2414';x.font='bold 36px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,160,50,296);P.tex.needsUpdate=true}
+   drawPlot(P,mine?gardenState():(NET.gardens[id]||[]),mine);P.pouch.mesh.visible=mine;
+   if(mine){const ks=Object.keys(eco.seeds).filter(k=>eco.seeds[k]>0);const key=ks.map(k=>k+eco.seeds[k]).join()+eco.seedSel;if(key!==P.pouch._k){P.pouch._k=key;
+    P.pouch.btns=ks.slice(0,5).map((k,j)=>({x:.06,y:.2+j*.155,w:.88,h:.13,label:`${FOOD[k].name} ×${eco.seeds[k]}`,col:eco.seedSel===k?'#F2C23A':'#C99A5A',on:()=>{eco.seedSel=k;toast(`${FOOD[k].name} seed ready. Point at the soil and pull the trigger to plant.`)}}));
+    P.pouch.draw=ks.length?null:(x,W,H)=>{x.fillStyle='rgba(246,235,214,.8)';x.font=`${H*.08}px sans-serif`;x.textAlign='center';x.fillText('No seeds yet.',W/2,H*.45);x.fillText('Buy some at the seed stall!',W/2,H*.6)};P.pouch.dirty=true}}});}
+ // HUD money
+ const pill=$('coinpill');if(pill){const txt=`${Math.floor(eco.coins)} 🌰 · +${incomePerMin()}/min`;if(pill.textContent!==txt)pill.textContent=txt}
+}
+
+// ---------- CODE MACHINE + ADMIN ----------
+const MACH=(()=>{const x=-4.5,z=17;const g=new THREE.Group();g.position.set(x,groundY(x,z),z);g.rotation.y=Math.PI-.35;forest.add(g);
+ const w=c=>new THREE.MeshLambertMaterial({color:c});
+ const body=new THREE.Mesh(new THREE.BoxGeometry(1.3,2.1,.8),w(0x7A5236));body.position.y=1.05;g.add(body);
+ const top=new THREE.Mesh(new THREE.CylinderGeometry(.66,.66,.8,20,1,false,0,Math.PI),w(0x9E6A3E));top.rotation.z=Math.PI/2;top.rotation.y=Math.PI/2;top.position.y=2.1;g.add(top);
+ const ac=foodMesh('acorn');ac.scale.setScalar(5);ac.position.set(0,2.45,0);g.add(ac);
+ for(let i=0;i<3;i++){const l=new THREE.Mesh(new THREE.SphereGeometry(.06,8,6),new THREE.MeshBasicMaterial({color:[0xE84A3A,0xF2C23A,0x6AC44A][i]}));l.position.set(-.35+i*.35,1.95,.41);g.add(l)}
+ return g})();
+const machPanel=makePanel(1.1,.8,{title:'Code Machine',px:300});machPanel.mesh.position.set(0,1.35,.41);MACH.add(machPanel.mesh);
+machPanel.live=()=>{const k=eco.admin+'';if(machPanel._k===k)return;machPanel._k=k;
+ machPanel.btns=[{x:.1,y:.3,w:.8,h:.25,label:'Type a code',on:()=>openKeyboard('Type a code',runCode)}];
+ if(eco.admin)machPanel.btns.push({x:.1,y:.62,w:.8,h:.25,label:'Admin panel',col:'#F2C23A',on:()=>openAdmin()});
+ machPanel.draw=null;machPanel.dirty=true};
+// floating panels appear in front of you
+function placeInFront(P,dist=1.3,dy=-.15){const c=camera.getWorldPosition(new THREE.Vector3()),f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();
+ const parent=st.where=='home'?home:forest;if(P.mesh.parent!==parent)parent.add(P.mesh);
+ const wp=c.clone().addScaledVector(f,dist);wp.y+=dy;P.mesh.position.copy(parent.worldToLocal(wp));P.mesh.lookAt(c.x,wp.y,c.z);P.mesh.visible=true;P.openWhere=st.where;P.dirty=true}
+// letter keyboard for VR (on a computer it just asks)
+const kb=makePanel(1.5,.75,{px:320});kb.mesh.visible=false;let kbText='',kbDone=null,kbTitle='';
+function openKeyboard(title,done){
+ if(!renderer.xr.isPresenting){const v=prompt(title);if(v!=null)done(v);return}
+ kbText='';kbDone=done;kbTitle=title;const rows=['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];kb.btns=[];
+ rows.forEach((r,ri)=>[...r].forEach((ch,ci)=>kb.btns.push({x:.03+ri*.04+ci*.094,y:.3+ri*.17,w:.085,h:.14,label:ch,col:'#C99A5A',on:()=>{if(kbText.length<40)kbText+=ch.toLowerCase();kbDraw()}})));
+ kb.btns.push({x:.03,y:.82,w:.2,h:.14,label:'Delete',col:'#B87A5A',on:()=>{kbText=kbText.slice(0,-1);kbDraw()}});
+ kb.btns.push({x:.25,y:.82,w:.4,h:.14,label:'Space',col:'#C99A5A',on:()=>{kbText+=' ';kbDraw()}});
+ kb.btns.push({x:.67,y:.82,w:.14,h:.14,label:'Cancel',col:'#8A6A50',on:()=>{kb.mesh.visible=false}});
+ kb.btns.push({x:.83,y:.82,w:.14,h:.14,label:'Enter',col:'#F2C23A',on:()=>{kb.mesh.visible=false;kbDone&&kbDone(kbText)}});
+ kbDraw();placeInFront(kb,1.0,-.25)}
+function kbDraw(){kb.draw=(x,W,H)=>{x.fillStyle='rgba(246,235,214,.7)';x.font=`${H*.07}px sans-serif`;x.textAlign='center';x.fillText(kbTitle,W/2,H*.08);
+ x.fillStyle='#F6EBD6';x.beginPath();x.roundRect(W*.05,H*.13,W*.9,H*.13,12);x.fill();x.fillStyle='#2A1A0E';x.font=`bold ${H*.09}px sans-serif`;x.fillText(kbText+'_',W/2,H*.2)};kb.dirty=true}
+// codes
+function runCode(raw){const c=(raw||'').trim().toLowerCase().replace(/\s+/g,' ');
+ if(c=='acorn admin'){eco.admin=true;saveEco();banner.show('🌰 You are an ADMIN! 🌰',4);toast('Open the admin panel at the code machine, or click in the left stick (P on a computer).');return}
+ toast(c?`"${c}" isn't a code. Try another!`:'Type a code first.')}
+// admin panel
+const adm=makePanel(1.9,1.5,{title:'🌰 Admin',px:260});adm.mesh.visible=false;let admPage='main';
+function openAdmin(){if(!eco.admin)return;admPage='main';adm._k='';placeInFront(adm,1.5,0)}
+function admBuild(){
+ const B=[];const row=(y,items)=>{const w=.9/items.length;items.forEach((it,i)=>B.push(Object.assign({x:.05+i*w,y,w:w-.02,h:.1},it)))};
+ if(admPage=='main'){
+  adm.title='🌰 Admin';
+  row(.16,[{label:'Stock seeds…',on:()=>{admPage='stock'}},{label:'Spawn rare food',on:adminSpawn}]);
+  row(.29,[{label:'Announce…',on:()=>openKeyboard('Announcement',t=>{if(t.trim()){netSend({t:'announce',txt:t.trim(),by:NET.name});banner.show('📣 '+t.trim(),6)}})},{label:'+1000 🌰',on:()=>{eco.coins+=1000;saveEco();toast('+1000 acorn coins!')}}]);
+  row(.42,[{label:'Lava monkey: '+(window.lavaOff?'OFF':'ON'),on:()=>{window.lavaOff=!window.lavaOff;netSend({t:'lavaoff',v:window.lavaOff})}},{label:'Night / day',on:()=>{st.time=st.time<.5?.8:.3;netSend({t:'time',v:st.time})}}]);
+  const ids=Object.keys(NET.players);
+  ids.slice(0,4).forEach((id,i)=>row(.56+i*.1,[{label:NET.players[id].name,col:'#C9B48A',on:()=>{}},{label:'Bring here',on:()=>adminAct(id,'bring')},{label:'To start',on:()=>adminAct(id,'spawn')},{label:'+500 🌰',on:()=>adminAct(id,'coins')}]));
+  if(!ids.length)B.push({x:.05,y:.56,w:.9,h:.1,label:'(no other players in your room)',dis:true});
+  B.push({x:.3,y:.88,w:.4,h:.09,label:'Close',col:'#8A6A50',on:()=>{adm.mesh.visible=false}});
+ }else{
+  adm.title='Stock the seed shop (everyone)';
+  SHOP_KEYS.forEach((k,i)=>B.push({x:.1,y:.16+i*.13,w:.8,h:.11,label:`+1 ${FOOD[k].name} seed`,col:RAR_COL[FOOD[k].rar],on:()=>{adminStock(k);netSend({t:'astock',k})}}));
+  B.push({x:.3,y:.88,w:.4,h:.09,label:'Back',col:'#8A6A50',on:()=>{admPage='main'}});
+ }
+ adm.btns=B;adm.dirty=true;
+}
+adm.live=()=>{const k=admPage+Object.keys(NET.players).join()+window.lavaOff+Math.floor(eco.coins);if(adm._k!==k){adm._k=k;admBuild()}};
+function adminStock(k){shopStock[k]=(shopStock[k]||0)+1;toast(`The admin stocked a ${FOOD[k].name.toLowerCase()} seed!`)}
+function adminAct(id,act){const c=camera.getWorldPosition(new THREE.Vector3());netSend({t:'admin',to:id,act,x:c.x,z:c.z,w:st.where,by:NET.name});toast(act=='bring'?'Bringing them to you…':act=='spawn'?'Sent them to the start.':'Gave them 500 coins.')}
+// rare food appears around the admin (everyone in the room sees it)
+const bonus={};let bonusN=0;
+function addBonus(id,k,x,z){if(bonus[id])return;const s={x,z,item:null,timer:1e9,bid:id};const m=foodMesh(k);m.position.set(x,groundY(x,z),z);m.scale.setScalar(1.25);forest.add(m);s.item=m;m.userData.spawn=s;m.userData.bid=id;items.push(m);
+ const sp=new THREE.Sprite(sparkle);sp.scale.setScalar(.35);sp.position.y=.25;m.add(sp);bonus[id]=m;return m}
+function removeBonus(id){const m=bonus[id];if(!m)return;if(m.parent===forest&&!m.userData.claimed){forest.remove(m);const i=items.indexOf(m);if(i>=0)items.splice(i,1)}delete bonus[id]}
+function adminSpawn(){if(st.where!='forest'){toast('Do this outside in the world.');return}const c=camera.getWorldPosition(new THREE.Vector3());const list=[];
+ for(let i=0;i<8;i++){const a=i/8*6.283,r=2+Math.random()*2.5;const k=['morel','porcini','goldacorn','morel','chanterelle','porcini','mechacorn','monkacorn'][i];list.push({id:'b'+Date.now()+i,k,x:c.x+Math.sin(a)*r,z:c.z+Math.cos(a)*r})}
+ for(const b of list)addBonus(b.id,b.k,b.x,b.z);netSend({t:'aspawn',list});toast('Rare food appeared all around you!')}
+function adminMsg(d){
+ if(d.t=='announce')banner.show('📣 '+d.txt,6);
+ if(d.t=='astock')adminStock(d.k);
+ if(d.t=='aspawn')for(const b of d.list)addBonus(b.id,b.k,b.x,b.z);
+ if(d.t=='btake')removeBonus(d.bid);
+ if(d.t=='lavaoff')window.lavaOff=d.v;
+ if(d.t=='admin'&&d.to===NET.myId){
+  if(d.act=='coins'){eco.coins+=500;saveEco();banner.show(`🌰 ${d.by} gave you 500 coins!`,4)}
+  if(d.act=='spawn'){if(visiting){visiting=null;basketItems.forEach(m=>m.visible=true);refreshJars()}if(typeof leaveBoat=='function')leaveBoat(true);setPlace('forest');rig.position.set(0,groundY(0,8),8);toast(`${d.by} sent you to the start.`)}
+  if(d.act=='bring'&&d.w=='forest'){if(visiting){visiting=null;basketItems.forEach(m=>m.visible=true);refreshJars()}if(typeof leaveBoat=='function')leaveBoat(true);setPlace('forest');const x=d.x+1.2,z=d.z;rig.position.set(x,groundY(x,z),z);toast(`${d.by} brought you to them!`)}
+ }
+}
+
+// ---------- WATER, DOCK, BOATS, FISHING ----------
+const water=(()=>{const g=new THREE.PlaneGeometry(1400,1400,90,90);g.rotateX(-Math.PI/2);
+ const m=new THREE.MeshPhongMaterial({color:0x4E7A76,specular:0x8A7A50,shininess:40,transparent:true,opacity:.9});
+ m.onBeforeCompile=sh=>{sh.uniforms.uTime=windU;sh.vertexShader='uniform float uTime;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed.y+=sin(position.x*.18+uTime*1.1)*.06+cos(position.z*.15+uTime*.9)*.06;')};
+ const w=new THREE.Mesh(g,m);w.position.y=WATER;forest.add(w);return w})();
+// the dock reaches out from the shore toward MONKE Island
+const DOCK={x0:-1.3,x1:1.3,z0:93,z1:113,y:-1.0};
+{const plank=new THREE.MeshLambertMaterial({color:0x8A6040,map:barkTex});
+ for(let z=DOCK.z0;z<DOCK.z1;z+=.5){const p=new THREE.Mesh(new THREE.BoxGeometry(2.6,.12,.44),plank);p.position.set(0,DOCK.y-.06,z+.25);forest.add(p)}
+ for(let z=DOCK.z0+1;z<=DOCK.z1;z+=3)for(const s of[-1,1]){const pl=new THREE.Mesh(new THREE.CylinderGeometry(.13,.15,3.4,7),plank);pl.position.set(s*1.25,DOCK.y-1.2,z);forest.add(pl)}
+ // small dock on MONKE Island too
+ for(let z=MKZ-MKR-8;z<MKZ-MKR+4;z+=.5){const p=new THREE.Mesh(new THREE.BoxGeometry(2.6,.12,.44),plank);p.position.set(0,DOCK.y-.06,z+.25);forest.add(p)}}
+const MDOCK={x0:-1.3,x1:1.3,z0:MKZ-MKR-8,z1:MKZ-MKR+4,y:-1.0};
+const onDock=(x,z)=>[DOCK,MDOCK].some(D=>x>D.x0&&x<D.x1&&z>D.z0&&z<D.z1);
+// boats: better = faster = pricier, all different designs
+const BOATS={
+ raft:{name:'Log raft',price:80,speed:5},
+ leaf:{name:'Leaf boat',price:180,speed:6.5},
+ row:{name:'Rowboat',price:400,speed:8},
+ sail:{name:'Sailboat',price:1000,speed:10.5},
+ banana:{name:'MONKE banana boat',price:2200,speed:13},
+ speed:{name:'Acorn speedboat',price:4000,speed:17},
+};
+const RODS={twig:{name:'Twig rod',price:0,bite:[5,11],luck:0},bamboo:{name:'Bamboo rod',price:300,bite:[3,8],luck:1},golden:{name:'Golden rod',price:1800,bite:[2,5],luck:2},monke:{name:'MONKE rod',price:6000,bite:[1.5,4],luck:3}};
+const FISH_W=[['minnow',[60,40,22,12]],['trout',[28,34,32,26]],['salmon',[8,14,20,22]],['puffer',[3,6,11,14]],['acornfish',[.8,3,7,10]],['swordfish',[.3,2,5,8]],['goldfish',[.05,.6,2.2,5]],['koi',[.01,.12,.6,1.8]]];
+function boatMesh(k){const g=new THREE.Group();const m=c=>new THREE.MeshLambertMaterial({color:c});const box=(w,h,d,c,x=0,y=0,z=0)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m(c));b.position.set(x,y,z);g.add(b);return b};
+ if(k=='raft'){for(let i=0;i<6;i++){const l=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,2.6,8),m(i%2?0x7A5236:0x8A6040));l.rotation.x=Math.PI/2;l.position.set(-.85+i*.34,.05,0);g.add(l)}}
+ if(k=='leaf'){const l=new THREE.Mesh(new THREE.SphereGeometry(1,16,8),m(0xC2702E));l.scale.set(.8,.18,1.5);g.add(l);const rib=box(.05,.06,2.6,0x8A4A1E,0,.16);}
+ if(k=='row'){box(1.3,.4,2.6,0x9E4A2E,0,0);box(1.1,.42,2.4,0x6A4428,0,.06);box(1.3,.08,.3,0x8A6040,0,.2,.3);const bow=new THREE.Mesh(new THREE.ConeGeometry(.66,.7,4),m(0x9E4A2E));bow.rotation.x=Math.PI/2;bow.rotation.y=Math.PI/4;bow.position.set(0,0,-1.6);bow.scale.set(1,1,.6);g.add(bow)}
+ if(k=='sail'){box(1.4,.45,3,0xF0E6D0,0,0);box(1.2,.46,2.8,0x8A6040,0,.05);const mast=new THREE.Mesh(new THREE.CylinderGeometry(.05,.06,3.4,6),m(0x6A4428));mast.position.set(0,1.9,-.3);g.add(mast);
+  const sail=new THREE.Mesh(new THREE.PlaneGeometry(1.4,2.4),new THREE.MeshLambertMaterial({color:0xF2E8D2,side:THREE.DoubleSide}));sail.position.set(0,2.1,.4);sail.rotation.y=Math.PI/2;g.add(sail);const st2=box(.02,.25,1.4,0xB84A3A,0,1.3,.4)}
+ if(k=='banana'){const b=new THREE.Mesh(new THREE.CapsuleGeometry(.6,2.2,6,12),m(0xF2D23A));b.rotation.x=Math.PI/2;b.scale.set(1,1,.6);b.position.y=.15;g.add(b);
+  const tip=new THREE.Mesh(new THREE.ConeGeometry(.15,.4,8),m(0x5E4020));tip.position.set(0,.3,-1.75);tip.rotation.x=-1.2;g.add(tip);box(.9,.1,1.4,0x7A4A2B,0,.5,.2);
+  const mk=makeMonkeModel('normal');mk.scale.setScalar(.22);mk.position.set(0,.52,-.9);g.add(mk)}
+ if(k=='speed'){const b=new THREE.Mesh(new THREE.SphereGeometry(1,18,10),m(0xA8743F));b.scale.set(.8,.4,1.6);g.add(b);const cap=new THREE.Mesh(new THREE.SphereGeometry(1,18,8,0,Math.PI*2,0,Math.PI/2),m(0x5E3E22));cap.scale.set(.84,.25,.8);cap.position.set(0,.15,.7);g.add(cap);
+  const win=new THREE.Mesh(new THREE.SphereGeometry(.45,12,8,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:0xBFE0E8,transparent:true,opacity:.6}));win.position.set(0,.3,-.4);g.add(win);
+  for(const s of[-1,1]){const f=box(.08,.3,.6,0xF2C23A,s*.75,.1,1.2)}}
+ return g}
+let myBoat=null,inBoat=false,boatHeading=0;
+function placeBoat(){if(!eco.boat){toast('Buy a boat first!');return}if(myBoat)forest.remove(myBoat);myBoat=boatMesh(eco.boat);myBoat.position.set(0,WATER,DOCK.z1+2.2);forest.add(myBoat);boatHeading=0;toast(`Your ${BOATS[eco.boat].name} is waiting at the end of the dock. Walk onto it!`)}
+function getInBoat(){inBoat=true;rig.position.set(myBoat.position.x,WATER+.25,myBoat.position.z);pushMom.set(0,0,0);bvy=0;toast('Left stick drives the way you look. Press A by land to hop out.')}
+function leaveBoat(force){if(!inBoat)return;inBoat=false;if(force)return;
+ // find land or dock nearby
+ const p=rig.position;for(let r=1;r<=5;r+=.5)for(let a=0;a<6.28;a+=.4){const x=p.x+Math.sin(a)*r,z=p.z+Math.cos(a)*r;if(onDock(x,z)||groundY(x,z)>WATER+.25){rig.position.set(x,onDock(x,z)?DOCK.y:groundY(x,z),z);toast('Hopped out!');return}}
+ inBoat=true;toast('No land close enough to hop out.')}
+function boatUpdate(dt){
+ if(inBoat&&myBoat){myBoat.position.x=rig.position.x;myBoat.position.z=rig.position.z;const v=Math.hypot(vel.x,vel.z);if(v>.3){const tgt=Math.atan2(-vel.x,-vel.z);let d=tgt-boatHeading;d=Math.atan2(Math.sin(d),Math.cos(d));boatHeading+=d*Math.min(1,dt*3)}
+  myBoat.rotation.y=boatHeading;rig.position.y=WATER+.25-(renderer.xr.isPresenting?bodyOffset():0);}
+ if(myBoat){myBoat.position.y=WATER+Math.sin(performance.now()/700)*.04;myBoat.rotation.z=Math.sin(performance.now()/900)*.03}
+ if(!inBoat&&myBoat&&st.where=='forest'){const c=camera.getWorldPosition(new THREE.Vector3());if(Math.hypot(c.x-myBoat.position.x,c.z-myBoat.position.z)<1.3&&c.y<WATER+2.6)getInBoat()}
+ fishUpdate(dt);
+}
+// keep squirrels out of deep water (boats stay in water)
+const walkable=(x,z)=>onDock(x,z)||groundY(x,z)>WATER+.15;
+function waterClamp(prev){
+ const p=rig.position;if(st.where!='forest')return;
+ if(inBoat){if(groundY(p.x,p.z)>WATER-.3||onDock(p.x,p.z)){p.x=prev.x;p.z=prev.z;toastOnce('landahoy','Land ahoy! Press A to hop out.')}if(Math.hypot(p.x,p.z-120)>420){p.x=prev.x;p.z=prev.z}return}
+ if(!walkable(p.x,p.z)){if(walkable(prev.x,prev.z)){p.x=prev.x;p.z=prev.z}else{p.y=Math.max(p.y,WATER-1)}toastOnce('water','Too deep to swim! Get a boat at the dock.')}
+}
+// --- shop at the dock ---
+const DSHOP=(()=>{const g=new THREE.Group();g.position.set(3.2,groundY(3.2,91),91);g.rotation.y=-Math.PI/2+.5;forest.add(g);
+ const b=new THREE.Mesh(new THREE.BoxGeometry(3,1,1),new THREE.MeshLambertMaterial({color:0x6A4A30}));b.position.y=.5;g.add(b);
+ for(const s of[-1,1]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.07,.08,3.4,6),new THREE.MeshLambertMaterial({color:0x5A3A22}));p.position.set(s*1.45,1.7,-.45);g.add(p)}
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(3.4,.12,1.8),new THREE.MeshLambertMaterial({color:0x4E7A76}));roof.position.set(0,3.4,0);roof.rotation.x=-.18;g.add(roof);return g})();
+const boatPanel=makePanel(2.6,2.4,{title:'⛵ Boats & Rods',px:240});boatPanel.mesh.position.set(0,2.15,-.42);DSHOP.add(boatPanel.mesh);
+boatPanel.live=()=>{const key=Math.floor(eco.coins)+eco.boats.join()+eco.boat+eco.rods.join();if(boatPanel._k===key)return;boatPanel._k=key;
+ const B=[];Object.keys(BOATS).forEach((k,i)=>{const b=BOATS[k],own=eco.boats.includes(k);B.push({x:.04,y:.15+i*.1,w:.44,h:.085,label:own?(eco.boat==k?'✓ '+b.name:'Use '+b.name):`${b.name} ${b.price}🌰`,sub:`speed ${b.speed}`,col:own?(eco.boat==k?'#F2C23A':'#C9B48A'):'#E8A848',dis:!own&&eco.coins<b.price,
+  on:()=>{if(!own){eco.coins-=b.price;eco.boats.push(k);toast(`You bought the ${b.name}!`)}eco.boat=k;saveEco();placeBoat()}})});
+ Object.keys(RODS).forEach((k,i)=>{const r=RODS[k],own=eco.rods.includes(k);B.push({x:.52,y:.15+i*.1,w:.44,h:.085,label:own?'✓ '+r.name:`${r.name} ${r.price}🌰`,sub:own?'owned':`bites ${r.bite[0]}-${r.bite[1]}s`,col:own?'#C9B48A':'#E8A848',dis:own||eco.coins<r.price,on:()=>{eco.coins-=r.price;eco.rods.push(k);saveEco();toast(`You bought the ${r.name}! Rarer fish bite faster now.`)}})});
+ B.push({x:.04,y:.78,w:.92,h:.09,label:eco.boat?'Put my boat at the end of the dock':'Buy a boat to sail to MONKE Island!',dis:!eco.boat,on:placeBoat});
+ boatPanel.btns=B;boatPanel.draw=(x,W,H)=>{x.fillStyle='#F2C23A';x.font=`bold ${H*.04}px sans-serif`;x.textAlign='center';x.fillText(`${Math.floor(eco.coins)} 🌰 · Point at the water and pull the trigger to fish`,W/2,H*.95)};boatPanel.dirty=true};
+// --- fishing: point at water, pull the trigger, wait for a bite, pull again ---
+const bestRod=()=>['monke','golden','bamboo','twig'].find(k=>eco.rods.includes(k));
+const fishing={on:false,bite:false,t:0,win:0,bob:null,hand:null};
+const bobber=(()=>{const g=new THREE.Group();const a=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),new THREE.MeshLambertMaterial({color:0xE8452B}));const b=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8,0,Math.PI*2,Math.PI/2,Math.PI/2),new THREE.MeshLambertMaterial({color:0xF6EBD6}));g.add(a,b);g.visible=false;forest.add(g);return g})();
+const lineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);const fishLine=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:0xF6EBD6}));fishLine.visible=false;fishLine.frustumCulled=false;scene.add(fishLine);
+function castAt(p,h){const c=camera.getWorldPosition(new THREE.Vector3());if(Math.hypot(p.x-c.x,p.z-c.z)>16){toast('Too far. Cast closer.');return}
+ const r=RODS[bestRod()];fishing.on=true;fishing.bite=false;fishing.t=r.bite[0]+Math.random()*(r.bite[1]-r.bite[0]);fishing.hand=h;bobber.position.set(p.x,WATER,p.z);bobber.visible=true;fishLine.visible=true;toast(`Cast with your ${r.name}! Wait for a bite…`)}
+function reel(){if(!fishing.on)return false;
+ if(fishing.bite){const luck=RODS[bestRod()].luck;let tot=0;for(const [k,w] of FISH_W)tot+=w[luck];let r=Math.random()*tot,kind='minnow';for(const [k,w] of FISH_W){r-=w[luck];if(r<=0){kind=k;break}}catchFish(kind)}
+ else toast('Too early! It swam away.');
+ fishing.on=false;fishing.bite=false;bobber.visible=false;fishLine.visible=false;return true}
+let deskFish=null;const deskFishMesh=new THREE.Group();camera.add(deskFishMesh);deskFishMesh.position.set(.28,-.22,-.55);
+function catchFish(k){const f=FOOD[k];banner.show(`🎣 ${f.name}! ${f.rar} · smack power ${f.smack}`,4,RAR_COL[f.rar]);
+ const m=foodMesh(k);m.scale.setScalar(2.2);m.userData.spawn={item:m,timer:0};m.userData.kind=k;
+ const h=fishing.hand;
+ if(h&&renderer.xr.isPresenting&&!h.holding){h.holding=m;h.grip.add(m);m.position.set(0,0,-.05);m.rotation.set(0,Math.PI/2,0);toast('Hold it to slap thieves 🐟, or pull the trigger to stuff it in your cheeks.')}
+ else{setDeskFish(k);toast('Fish in paw! Click thieves to slap them, or press F to stuff it in your cheeks.')}}
+function setDeskFish(k){deskFish=k;deskFishMesh.clear();if(k){const m=foodMesh(k);m.scale.setScalar(1.5);m.rotation.set(.15,-.5,.25);m.position.y=-.05;deskFishMesh.add(m)}}
+function stuffDeskFish(){if(!deskFish)return;if(st.cheeks.length>=cheekMax()){toast('Your cheeks are full.');return}st.cheeks.push(deskFish);st.cheekFrom.push(null);toast(`Stuffed the ${FOOD[deskFish].name.toLowerCase()} in your cheeks.`);setDeskFish(null)}
+addEventListener('keydown',e=>{if(e.code=='KeyF')stuffDeskFish()});
+function heldFishPower(h){const k=h?h.holding?.userData?.kind:deskFish;return k&&FOOD[k].smack?{k,p:FOOD[k].smack}:null}
+function fishUpdate(dt){
+ if(!fishing.on)return;fishing.t-=dt;
+ const from=fishing.hand&&renderer.xr.isPresenting?fishing.hand.ctrl.getWorldPosition(new THREE.Vector3()):camera.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,-.2,0));
+ const pa=lineGeo.attributes.position;pa.setXYZ(0,from.x,from.y,from.z);pa.setXYZ(1,bobber.position.x,bobber.position.y+.05,bobber.position.z);pa.needsUpdate=true;
+ if(!fishing.bite&&fishing.t<=0){fishing.bite=true;fishing.win=1.6;banner.show('❗ BITE! Pull the trigger! ❗',1.4,'#FF8A6A');try{(fishing.hand||hands[1])?.gamepad?.hapticActuators?.[0]?.pulse(1,300)}catch(e){}}
+ if(fishing.bite){fishing.win-=dt;bobber.position.y=WATER-.12+Math.sin(performance.now()/60)*.05;if(fishing.win<=0){toast('It got away! Cast again.');fishing.on=false;fishing.bite=false;bobber.visible=false;fishLine.visible=false}}
+ else bobber.position.y=WATER+Math.sin(performance.now()/400)*.02;
+ if(st.where!='forest'){fishing.on=false;bobber.visible=false;fishLine.visible=false}
+}
+// trigger at water casts; while fishing, the trigger reels in
+pointables.push({obj:water,test:()=>!fishing.on&&st.where=='forest',accept:hit=>groundY(hit.point.x,hit.point.z)<WATER-.05&&!onDock(hit.point.x,hit.point.z),on:(hit,h)=>castAt(hit.point,h)});
+
+// ---------- MONKE ISLAND (collab with Orion's MONKE game) ----------
+// MONKE + lava monkey models, copied from MONKE's makeMonkey (normal + lava)
+function makeMonkeModel(kind){
+ const lava=kind=='lava';const fur=lava?0x2e2220:0x7a4a2b,face=lava?0x4a3530:0xe8c39e;
+ const toon=(c,o={})=>new THREE.MeshLambertMaterial(Object.assign({color:c},o));const basic=c=>new THREE.MeshBasicMaterial({color:c});
+ const SG=new THREE.SphereGeometry(1,16,12),BX=new THREE.BoxGeometry(1,1,1),CN=new THREE.ConeGeometry(1,1,8);
+ const g=new THREE.Group(),body=new THREE.Group();g.add(body);const hg=new THREE.Group();hg.position.y=1.5;g.add(hg);
+ const furM=toon(fur),faceM=toon(face),darkFurM=toon(new THREE.Color(fur).multiplyScalar(.6).getHex());
+ const S=(p,r,m,x,y,z,sx=1,sy=1,sz=1)=>{const s=new THREE.Mesh(SG,m);s.position.set(x,y,z);s.scale.set(r*sx,r*sy,r*sz);p.add(s);return s};
+ const B=(p,w,h,d,m,x,y,z,rz=0)=>{const b=new THREE.Mesh(BX,m);b.scale.set(w,h,d);b.position.set(x,y,z);b.rotation.z=rz;p.add(b);return b};
+ const Cn=(p,r,h,m,x,y,z,rx=0,rz=0)=>{const c=new THREE.Mesh(CN,m);c.scale.set(r,h,r);c.position.set(x,y,z);c.rotation.set(rx,0,rz);p.add(c);return c};
+ const white=toon(0xffffff),black=basic(0x1b1b1b),shine=basic(0xffffff);
+ S(body,.45,furM,0,.82,0,1,1.08,.86);S(body,.31,faceM,0,.78,.22,1,1.12,.5);S(body,.2,furM,-.33,1.1,0);S(body,.2,furM,.33,1.1,0);
+ S(hg,.42,furM,0,0,0);S(hg,.15,furM,-.43,.02,-.02,1,1,.6);S(hg,.15,furM,.43,.02,-.02,1,1,.6);S(hg,.09,faceM,-.45,.02,.04,1,1,.4);S(hg,.09,faceM,.45,.02,.04,1,1,.4);
+ S(hg,.19,faceM,-.11,.05,.27,1,1.15,.6);S(hg,.19,faceM,.11,.05,.27,1,1.15,.6);S(hg,.24,faceM,0,-.14,.3,1.15,.8,.75);
+ S(hg,.022,black,-.045,-.07,.52);S(hg,.022,black,.045,-.07,.52);
+ const glow=[];
+ if(lava){const eyeM=basic(0xffd23f);S(hg,.085,eyeM,-.13,.06,.36);S(hg,.085,eyeM,.13,.06,.36);const crackM=basic(0xff7a1a);glow.push(crackM);
+  B(hg,.14,.03,.03,darkFurM,-.14,.18,.36,-.35);B(hg,.14,.03,.03,darkFurM,.14,.18,.36,.35);B(hg,.16,.025,.02,crackM,0,-.2,.5);
+  const C=(p,x,y,z,rz,l=.28)=>B(p,.035,l,.035,crackM,x,y,z,rz);C(body,-.18,.95,.37,.5);C(body,.2,.82,.38,-.6);C(body,-.05,.62,.41,.2,.2);C(hg,-.1,.33,.3,.7,.22);C(hg,.16,.28,.32,-.4,.18);C(body,.35,1.0,.25,.3,.25);
+  for(let i=0;i<5;i++)Cn(hg,.07,.25,crackM,-.2+i*.1,.42-Math.abs(i-2)*.04,-.02,-.2,(i-2)*-.25);
+ }else{Cn(hg,.08,.22,furM,0,.44,-.02,-.3);Cn(hg,.07,.18,furM,-.08,.42,.02,-.2,.4);Cn(hg,.07,.18,furM,.08,.42,.02,-.2,-.4);
+  S(hg,.08,white,-.13,.06,.35);S(hg,.08,white,.13,.06,.35);S(hg,.042,black,-.12,.06,.42);S(hg,.042,black,.14,.06,.42);S(hg,.015,shine,-.1,.085,.44);S(hg,.015,shine,.16,.085,.44);
+  B(hg,.12,.028,.03,darkFurM,-.13,.17,.36,-.15);B(hg,.12,.028,.03,darkFurM,.13,.17,.36,.15);
+  const smile=new THREE.Mesh(new THREE.TorusGeometry(.085,.014,6,14,Math.PI),black);smile.position.set(0,-.15,.5);smile.rotation.z=Math.PI;hg.add(smile)}
+ const handM=lava?basic(0xff7a1a):darkFurM;const arms=[];
+ for(const side of[-1,1]){const pivot=new THREE.Group();pivot.position.set(side*.38,1.1,0);g.add(pivot);const arm=new THREE.Mesh(new THREE.CylinderGeometry(.11,.085,1.0,12),furM);arm.position.y=-.5;pivot.add(arm);
+  S(pivot,.15,handM,0,-1.03,0,1,.85,1.1);S(pivot,.06,handM,side*-.1,-.97,.08);pivot.rotation.z=side*.35;arms.push(pivot)}
+ g.userData={arms,head:hg,glow};return g;
+}
+// --- jungle ---
+const MK=new THREE.Group();forest.add(MK);
+const vines=[];const mkSpots=[];
+{
+ const R=(a,b)=>a+rnd()*(b-a);const trunkM=new THREE.MeshLambertMaterial({color:0x7A5A3A,map:barkTex});
+ const leafM=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true});const greens=[0x3E8A34,0x56A03A,0x2E7A3A,0x6AAE3E,0x4A9A4A];
+ const tInst=new THREE.InstancedMesh(trunkGeo,trunkM,120),lInst=new THREE.InstancedMesh(blobGeo,leafM,500);let ti=0,li=0;
+ const Mx=new THREE.Matrix4(),Q2=new THREE.Quaternion(),S2=new THREE.Vector3(),P2=new THREE.Vector3(),col=new THREE.Color();
+ for(let i=0;i<46;i++){const a=rnd()*6.283,r=Math.sqrt(rnd())*(MKR-10),x=MKX+Math.sin(a)*r,z=MKZ+Math.cos(a)*r;if(Math.hypot(x-MKX,z-(MKZ-MKR+6))<9)continue;
+  const y=groundY(x,z),h=R(9,15),tr=R(.28,.45);P2.set(x,y-.3,z);Q2.identity();S2.set(tr,h,tr);Mx.compose(P2,Q2,S2);tInst.setMatrixAt(ti++,Mx);
+  for(let k=0;k<6;k++){const s=R(1.6,2.8);P2.set(x+R(-2.2,2.2),y+h+R(-1,1.2),z+R(-2.2,2.2));Q2.setFromEuler(new THREE.Euler(rnd()*3,rnd()*3,rnd()*3));S2.set(s,s*.6,s);Mx.compose(P2,Q2,S2);lInst.setMatrixAt(li,Mx);lInst.setColorAt(li++,col.set(greens[(i+k)%greens.length]))}
+  trunks.push({x,z,r:tr,path:[new THREE.Vector3(x,y,z),new THREE.Vector3(x,y+h,z)],perch:[{x,z,r2:6,top:y+h+.9}],climbTop:y+h+1,reach2:40});
+  mkSpots.push({x,z,top:y+h+.9});
+  // vines hanging from the canopy: grab them with your paws and fling to the next one
+  for(let v=0;v<2;v++){const va=rnd()*6.283,vx=x+Math.sin(va)*R(1.2,2.4),vz=z+Math.cos(va)*R(1.2,2.4),top=y+h-.3,bot=Math.max(groundY(vx,vz)+1.4,top-R(5,8));
+   vines.push({x:vx,z:vz,y0:bot,y1:top})}}
+ // all vines (and their little leaves) drawn in two batches
+ {const vi=new THREE.InstancedMesh(new THREE.CylinderGeometry(.035,.035,1,5),new THREE.MeshLambertMaterial({color:0x4E7A2A}),vines.length);
+  const vl=new THREE.InstancedMesh(new THREE.SphereGeometry(.09,6,4),new THREE.MeshLambertMaterial({color:0x6AA040}),vines.length*5);
+  vines.forEach((v,i)=>{P2.set(v.x,(v.y0+v.y1)/2,v.z);Q2.identity();S2.set(1,v.y1-v.y0,1);Mx.compose(P2,Q2,S2);vi.setMatrixAt(i,Mx);
+   for(let l=0;l<5;l++){P2.set(v.x+.05,v.y0+(v.y1-v.y0)*l/5,v.z);S2.set(1,.3,.6);Mx.compose(P2,Q2,S2);vl.setMatrixAt(i*5+l,Mx)}});MK.add(vi,vl)}
+ tInst.count=ti;lInst.count=li;MK.add(tInst,lInst);
+ // big jungle leaves and ferns on the ground
+ const fl=new THREE.InstancedMesh(new THREE.SphereGeometry(.5,8,4,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:0x4E9A3A}),220);
+ for(let i=0;i<220;i++){const a=rnd()*6.283,r=Math.sqrt(rnd())*(MKR-8),x=MKX+Math.sin(a)*r,z=MKZ+Math.cos(a)*r;P2.set(x,groundY(x,z),z);Q2.setFromEuler(new THREE.Euler(0,rnd()*6,0));S2.set(R(1,2.2),R(.3,.6),R(.6,1.4));Mx.compose(P2,Q2,S2);fl.setMatrixAt(i,Mx);fl.setColorAt(i,col.set(greens[i%5]))}
+ MK.add(fl);
+ // welcome sign at the MONKE Island dock
+ const sc=document.createElement('canvas');sc.width=512;sc.height=160;const x=sc.getContext('2d');x.fillStyle='#F2D23A';x.fillRect(0,0,512,160);x.strokeStyle='#5E3E22';x.lineWidth=12;x.strokeRect(6,6,500,148);
+ x.fillStyle='#5E3E22';x.font='bold 70px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('MONKE ISLAND',256,70);x.font='bold 30px sans-serif';x.fillText('beware the lava monkey!',256,128);
+ const tex=new THREE.CanvasTexture(sc);tex.colorSpace=THREE.SRGBColorSpace;const sx=3.2,sz=MKZ-MKR+5;const sign=new THREE.Mesh(new THREE.PlaneGeometry(2.6,.8),new THREE.MeshLambertMaterial({map:tex,side:THREE.DoubleSide}));sign.position.set(sx,groundY(sx,sz)+2.2,sz);sign.rotation.y=Math.PI;MK.add(sign);
+ for(const s of[-1,1]){const p=new THREE.Mesh(new THREE.CylinderGeometry(.07,.08,2.4,6),new THREE.MeshLambertMaterial({color:0x6A4A30}));p.position.set(sx+s*1.2,groundY(sx,sz)+1.1,sz);MK.add(p)}
+}
+const onMonke=(x,z)=>Math.hypot(x-MKX,z-MKZ)<MKR+4;
+// --- little MONKEs that hop around, talk, and throw you monkey acorns ---
+const SAYS=['Beware the lava monkey!','Ooh ooh! Want an acorn?','MONKE!','Swing on the vines!','The lava monkey is HOT!','Find the fighter stones!','Bananas? No… ACORNS!'];
+function bubbleTex(t){const c=document.createElement('canvas');c.width=512;c.height=128;const x=c.getContext('2d');x.fillStyle='rgba(255,250,235,.95)';x.beginPath();x.roundRect(8,8,496,96,40);x.fill();x.beginPath();x.moveTo(230,100);x.lineTo(256,126);x.lineTo(282,100);x.fill();
+ x.fillStyle='#3A2414';x.font='bold 40px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,256,56,470);const tx=new THREE.CanvasTexture(c);tx.colorSpace=THREE.SRGBColorSpace;return tx}
+const monkes=[];
+for(let i=0;i<6;i++){const m=makeMonkeModel('normal');m.scale.setScalar(.42);const sp=mkSpots[(i*5)%mkSpots.length]||{x:MKX,z:MKZ};m.position.set(sp.x+1.5,groundY(sp.x+1.5,sp.z),sp.z);MK.add(m);
+ const b=new THREE.Sprite(new THREE.SpriteMaterial({map:bubbleTex(SAYS[i%SAYS.length]),depthWrite:false}));b.scale.set(1.6,.4,1);b.position.y=2.5/.42*.42;m.add(b);b.scale.multiplyScalar(1/.42);b.position.y=2.6;
+ monkes.push({m,b,from:m.position.clone(),to:m.position.clone(),t:1,dur:1,wait:Math.random()*3,throwT:0,say:i})}
+const flying=[];
+function monkeUpdate(dt){
+ if(st.where!='forest')return;const c=camera.getWorldPosition(new THREE.Vector3());const near=onMonke(c.x,c.z)||Math.hypot(c.x-MKX,c.z-MKZ)<MKR+40;MK.visible=near;if(!near)return;
+ for(const k of monkes){
+  if(k.t<1){k.t=Math.min(1,k.t+dt/k.dur);const e=k.t;k.m.position.lerpVectors(k.from,k.to,e);k.m.position.y+=Math.sin(e*Math.PI)*Math.min(3,k.from.distanceTo(k.to)*.4);k.m.userData.arms.forEach((a,i)=>a.rotation.x=Math.sin(e*12+i)*1.2)}
+  else{k.wait-=dt;if(k.wait<=0){k.wait=1+Math.random()*3;const sp=Math.random()<.5?mkSpots[Math.floor(Math.random()*mkSpots.length)]:null;
+   k.from.copy(k.m.position);if(sp&&Math.random()<.4)k.to.set(sp.x,sp.top,sp.z);else{const a=Math.random()*6.28,r=2+Math.random()*5;let x=k.m.position.x+Math.sin(a)*r,z=k.m.position.z+Math.cos(a)*r;if(!onMonke(x,z)||Math.hypot(x-MKX,z-MKZ)>MKR-6){x=MKX+(x-MKX)*.5;z=MKZ+(z-MKZ)*.5}k.to.set(x,groundY(x,z),z)}
+   k.dur=.6+k.from.distanceTo(k.to)*.12;k.t=0;k.m.rotation.y=Math.atan2(k.to.x-k.from.x,k.to.z-k.from.z)}}
+  const d=k.m.position.distanceTo(c);k.b.visible=d<12;k.m.visible=d<35;
+  if(d<10)k.m.rotation.y=Math.atan2(c.x-k.m.position.x,c.z-k.m.position.z);
+  k.throwT-=dt;if(d<6&&k.throwT<=0){k.throwT=25+Math.random()*15;k.say=(k.say+1)%SAYS.length;k.b.material.map=bubbleTex('Here, catch! 🐒');
+   setTimeout(()=>{k.b.material.map=bubbleTex(SAYS[k.say])},3000);
+   const f=new THREE.Vector3();camera.getWorldDirection(f);f.y=0;f.normalize();const land=c.clone().addScaledVector(f,1.2);land.y=groundY(land.x,land.z);
+   const m=foodMesh('monkacorn');m.scale.setScalar(1.6);forest.add(m);flying.push({m,from:k.m.position.clone().add(new THREE.Vector3(0,.9,0)),to:land,t:0});toast('A little MONKE threw you a monkey acorn!')}
+ }
+ for(let i=flying.length-1;i>=0;i--){const f=flying[i];f.t+=dt*1.2;const e=Math.min(1,f.t);f.m.position.lerpVectors(f.from,f.to,e);f.m.position.y+=Math.sin(e*Math.PI)*2;f.m.rotation.x+=dt*8;
+  if(e>=1){flying.splice(i,1);f.m.rotation.set(0,0,0);const s={x:f.to.x,z:f.to.z,item:f.m,timer:1e9};f.m.userData.spawn=s;f.m.userData.kind='monkacorn';items.push(f.m);const sp=new THREE.Sprite(sparkle);sp.scale.setScalar(.3);sp.position.y=.2;f.m.add(sp)}}
+ mechUpdate(dt);stoneUpdate(dt,c);lavaUpdate(dt,c);
+}
+// --- rare robotic mech acorns ---
+const mechSpots=[0,1,2,3].map(i=>{const a=i*1.7+.5,r=MKR*.55;return {x:MKX+Math.sin(a)*r,z:MKZ+Math.cos(a)*r,item:null,timer:20+i*30}});
+function mechUpdate(dt){for(const s of mechSpots){if(s.item&&!items.includes(s.item))s.item=null;if(s.item)continue;s.timer-=dt;if(s.timer<=0){s.timer=150+Math.random()*90;if(Math.random()<.45){const m=foodMesh('mechacorn');m.scale.setScalar(1.4);m.position.set(s.x,groundY(s.x,s.z),s.z);forest.add(m);m.userData.spawn=s;m.userData.kind='mechacorn';items.push(m);s.item=m;
+ const sp=new THREE.Sprite(sparkle);sp.scale.setScalar(.4);sp.position.y=.25;m.add(sp)}}}}
+// --- six fighter stones hidden around MONKE Island (some on treetops!) ---
+const STONES=[['red',0xE84A3A],['orange',0xF2963A],['yellow',0xF2D23A],['green',0x6AC44A],['blue',0x4A8AE8],['purple',0x9A5AE0]];
+const stoneObjs=STONES.map(([id,c],i)=>{let x,z,y;if(i%2&&mkSpots.length){const sp=mkSpots[(i*7)%mkSpots.length];x=sp.x;z=sp.z;y=sp.top+.2}else{const a=i*1.05+.3,r=MKR*(.3+.1*i);x=MKX+Math.sin(a)*r;z=MKZ+Math.cos(a)*r;y=groundY(x,z)}
+ const g=new THREE.Group();g.position.set(x,y,z);MK.add(g);
+ const ped=new THREE.Mesh(new THREE.CylinderGeometry(.22,.28,.35,8),new THREE.MeshLambertMaterial({color:0x8A8270}));ped.position.y=.17;g.add(ped);
+ const gem=new THREE.Mesh(new THREE.OctahedronGeometry(.16,0),new THREE.MeshLambertMaterial({color:c,emissive:new THREE.Color(c).multiplyScalar(.45)}));gem.position.y=.6;gem.scale.y=1.4;g.add(gem);
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(.2,.025,6,16),new THREE.MeshBasicMaterial({color:0xFFD23F}));ring.position.y=.6;g.add(ring);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:c,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));sp.scale.setScalar(1.2);sp.position.y=.6;g.add(sp);
+ return {id,g,gem,ring}});
+function takeStone(s){if(eco.stones.includes(s.id))return;eco.stones.push(s.id);s.g.visible=false;
+ if(eco.stones.length>=STONES.length&&!eco.gotRainbow){eco.gotRainbow=true;eco.seeds.rainbowstone=(eco.seeds.rainbowstone||0)+1;banner.show('🌈 ALL FIGHTER STONES! Rainbow fighter stone seed! 🌈',6,'#FF6FA8');toast('Plant the rainbow seed in your garden. Its stones make tons of coins!')}
+ else banner.show(`💎 ${s.id[0].toUpperCase()+s.id.slice(1)} fighter stone! (${eco.stones.length}/${STONES.length})`,3);saveEco()}
+stoneObjs.forEach(s=>{if(eco.stones.includes(s.id))s.g.visible=false;pointables.push({obj:s.g,test:()=>s.g.visible,on:()=>takeStone(s)})});
+function stoneUpdate(dt,c){const t=performance.now()/1000;for(const s of stoneObjs){if(!s.g.visible)continue;s.gem.rotation.y=t*1.5;s.ring.rotation.x=t;const wp=s.g.getWorldPosition(new THREE.Vector3());if(wp.distanceTo(c)<1.4)takeStone(s)}}
+// --- the lava monkey: chases squirrels on MONKE Island; 3 hits sends you back to the start ---
+const lava=makeMonkeModel('lava');lava.scale.setScalar(.85);lava.position.set(MKX,groundY(MKX,MKZ+10),MKZ+10);MK.add(lava);
+const lavaLight=new THREE.PointLight(0xff7a1a,2.5,7);lavaLight.position.y=1.4;lava.add(lavaLight);
+let lavaHits=0,lavaHitCool=0,lavaWander=new THREE.Vector3(MKX,0,MKZ),lavaNet=null;
+function lavaUpdate(dt,c){
+ lava.visible=!window.lavaOff;if(window.lavaOff)return;
+ const t=performance.now()/1000;lava.userData.glow.forEach(m=>m.color.setHSL(.06,1,.5+.1*Math.sin(t*6)));
+ if(NET.on&&!NET.host&&lavaNet){lava.position.lerp(lavaNet,Math.min(1,dt*8))}
+ else{// I move it (solo, or I'm the room's host): chase the closest squirrel on the island
+  let tgt=null,best=16;const cand=[[c.x,c.z]];if(NET.on)for(const id in NET.players){const d=NET.players[id].d;if(d&&d.w=='forest')cand.push([d.h[0],d.h[2]])}
+  for(const [x,z] of cand){if(!onMonke(x,z))continue;const d=Math.hypot(x-lava.position.x,z-lava.position.z);if(d<best){best=d;tgt=[x,z]}}
+  let gx,gz,spd;if(tgt){gx=tgt[0];gz=tgt[1];spd=2.7}else{if(Math.hypot(lavaWander.x-lava.position.x,lavaWander.z-lava.position.z)<1){const a=Math.random()*6.28,r=Math.random()*(MKR-12);lavaWander.set(MKX+Math.sin(a)*r,0,MKZ+Math.cos(a)*r)}gx=lavaWander.x;gz=lavaWander.z;spd=1.2}
+  const dx=gx-lava.position.x,dz=gz-lava.position.z,L=Math.hypot(dx,dz);if(L>.05){const st2=Math.min(L,spd*dt);lava.position.x+=dx/L*st2;lava.position.z+=dz/L*st2;lava.rotation.y=Math.atan2(dx,dz)}
+  if(Math.hypot(lava.position.x-MKX,lava.position.z-MKZ)>MKR-6){lava.position.x=MKX+(lava.position.x-MKX)*.98;lava.position.z=MKZ+(lava.position.z-MKZ)*.98}
+  lava.position.y=groundY(lava.position.x,lava.position.z);
+  if(NET.on&&NET.host){lava._s=(lava._s||0)-dt;if(lava._s<=0){lava._s=.12;netSend({t:'lava',p:[+lava.position.x.toFixed(2),+lava.position.y.toFixed(2),+lava.position.z.toFixed(2),+lava.rotation.y.toFixed(2)]})}}
+ }
+ lava.userData.arms.forEach((a,i)=>a.rotation.x=Math.sin(t*9+i*3)*.9);
+ lavaHitCool-=dt;
+ if(lavaHitCool<=0&&Math.hypot(c.x-lava.position.x,c.z-lava.position.z)<1.1&&Math.abs(c.y-lava.position.y-.8)<1.6){lavaHitCool=1.6;lavaHits++;
+  try{for(const h of hands)h.gamepad?.hapticActuators?.[0]?.pulse(1,250)}catch(e){}
+  if(lavaHits>=3){lavaHits=0;banner.show('🔥 The lava monkey got you 3 times! Back to the start.',4,'#FF8A4A');if(inBoat)leaveBoat(true);setPlace('forest');rig.position.set(0,groundY(0,8),8)}
+  else{banner.show(`🔥 Lava monkey hit you! (${lavaHits}/3)`,2.5,'#FF8A4A');const away=new THREE.Vector3(c.x-lava.position.x,0,c.z-lava.position.z).normalize();pushMom.copy(away.multiplyScalar(5));bvy=3.5;onGround=false}}
+}
+function monkeMsg(d){if(d.t=='lava'){lavaNet=lavaNet||new THREE.Vector3();lavaNet.set(d.p[0],d.p[1],d.p[2]);lava.rotation.y=d.p[3]}}
+
+function otherMsg(d){adminMsg(d);monkeMsg(d)}
 // ---------- LOOP ----------
 const clock=new THREE.Clock();let started=false;
 spawns.forEach(s=>{if(Math.random()<.75)spawnAt(s)});
 rig.position.set(...st.fpos);
-let loopErr=0;
+let loopErr=0;const framePrev=new THREE.Vector3();
 renderer.setAnimationLoop(()=>{try{frame()}catch(e){if(loopErr++<5)console.error(e)}try{renderer.render(scene,camera)}catch(e){}});
 function frame(){
  const dt=Math.min(.05,clock.getDelta());const t=clock.elapsedTime;windU.value=t;sky.position.copy(rig.position);sky.visible=st.where=='forest';
  st.time=(st.time+dt/480)%1; // a full day = 8 minutes
+ framePrev.copy(rig.position);
  if(renderer.xr.isPresenting)xrUpdate(dt);
  else if(locked){
   camera.rotation.set(pitch,yaw,0,'YXZ');
   const f=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),r=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
   const mv=new THREE.Vector3();if(keys.KeyW)mv.add(f);if(keys.KeyS)mv.sub(f);if(keys.KeyD)mv.add(r);if(keys.KeyA)mv.sub(r);
-  if(mv.lengthSq()){mv.normalize();const run=keys.ShiftLeft||keys.ShiftRight;const sp=(st.stamina<20?1.6:run?5.5:3.2)*dt;rig.position.addScaledVector(mv,sp);st.stamina=Math.max(0,st.stamina-(run?2.4:1.0)*dt)}
+  if(mv.lengthSq()){mv.normalize();const run=keys.ShiftLeft||keys.ShiftRight;const sp=(inBoat?BOATS[eco.boat].speed:st.stamina<20?1.6:run?5.5:3.2)*dt;if(inBoat)vel.copy(mv).multiplyScalar(sp/dt);rig.position.addScaledVector(mv,sp);st.stamina=Math.max(0,st.stamina-(run?2.4:1.0)*dt)}
   if(st.where=='home'){const d=Math.hypot(rig.position.x,rig.position.z+1000-1000);const hx=rig.position.x,hz=rig.position.z+1000;const L=Math.hypot(hx,hz);if(L>3.4){rig.position.x=hx/L*3.4;rig.position.z=hz/L*3.4-1000}}
-  else{const L=Math.hypot(rig.position.x,rig.position.z);if(L>95){rig.position.x*=95/L;rig.position.z*=95/L}squirrelBody(dt,mv,0)}
+  else if(!inBoat)squirrelBody(dt,mv,0);else if(!mv.lengthSq())vel.set(0,0,0);
   const tg=lookTarget();const tip=$('tip');
   if(tg||(st.where=='home'&&current)){tip.style.display='block';if(!tg){tip.textContent=`${FOOD[current.userData.kind].name} · look at its jar and click`;}else tip.textContent=st.where=='forest'?`${FOOD[tg.userData.kind].name} · ${FOOD[tg.userData.kind].rar} · click to stuff in your cheeks`:(current?`Click to put the ${FOOD[current.userData.kind].name.toLowerCase()} in the ${jars[Object.keys(jars).find(k=>jars[k].g===tg)].name} jar`:jars[Object.keys(jars).find(k=>jars[k].g===tg)].name+' jar')}else tip.style.display='none';
  }
@@ -1081,7 +1648,9 @@ function frame(){
  }
  // respawn
  if(!NET.on||NET.host)for(const s of spawns){if(!s.item){s.timer-=dt;if(s.timer<=0){const k=spawnAt(s);if(NET.on)netSend({t:'spawn',i:spawns.indexOf(s),k})}}}
- netUpdate(dt);burrowUpdate(dt);
+ netUpdate(dt);burrowUpdate(dt);econUpdate(dt);boatUpdate(dt);monkeUpdate(dt);waterClamp(framePrev);refreshPanels();
+ if(banner.t>0){banner.t-=dt;if(banner.t<=0)banner.mesh.visible=false}
+ for(const P of [kb,adm])if(P.mesh.visible&&P.openWhere!==st.where)P.mesh.visible=false;
  for(const it of items){if(it.userData.sp)it.userData.sp.material.opacity=.6+.4*Math.sin(t*3+it.position.x)}
  // fireflies drift
  if(fireflies.visible){for(let i=0;i<ffN;i++){const b=ffBase[i];ffPos[i*3]=b[0]+Math.sin(t*.6+b[3])*.8;ffPos[i*3+1]=b[1]+Math.sin(t*1.1+b[3]*2)*.3;ffPos[i*3+2]=b[2]+Math.cos(t*.5+b[3])*.8}ffGeo.attributes.position.needsUpdate=true}
