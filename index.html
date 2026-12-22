@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoarding v0.12</title>
+<title>Hoarding v0.13</title>
 <meta name="claude:search" content="A cozy first-person squirrel foraging game in 3D and VR. You wander an autumn forest gathering acorns, nuts, berries and mushrooms into your cheeks, then go home to a tree hollow and sort your food into jars. Warm storybook look with a day and night cycle and fireflies.">
 <style>
 :root{--ink:#F6EBD6;--card:rgba(40,26,16,.72);--acc:#E8A848}
@@ -72,10 +72,11 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
   <div id="roombox">
    <div class="sec">Play together</div>
    <p><input id="pname" maxlength="12" placeholder="Your squirrel name" aria-label="Your squirrel name"></p>
+   <div class="row" style="margin-bottom:8px"><span style="font-size:14px;opacity:.8">Room type:</span><button id="mSteal" class="ghost small">Stealing</button><button id="mCozy" class="ghost small">Cozy (no stealing)</button></div>
    <div class="row"><button id="mkroom" class="ghost">Make a room</button><span style="opacity:.6">or</span><input id="pcode" maxlength="4" placeholder="CODE" aria-label="Room code" style="width:110px;text-transform:uppercase;text-align:center;letter-spacing:4px"><button id="join" class="ghost">Join</button></div>
    <p id="netstatus" role="status" aria-live="polite" style="font-size:14px;min-height:20px;margin-top:8px"></p>
    <p><button id="hearme" class="ghost small" style="display:none">Hear my squirrel voice</button></p>
-   <p style="font-size:13px;opacity:.7;margin:0">One person makes a room and shares the code. The other types it and presses Join. Do this before Enter VR.</p>
+   <p style="font-size:13px;opacity:.7;margin:0">Everyone gets a burrow with their name near the start. In a stealing room you can sneak into other burrows and steal from their jars. One person makes a room and shares the code. The other types it and presses Join. Do this before Enter VR.</p>
   </div>
   <details>
    <summary>How to play in VR</summary>
@@ -84,6 +85,7 @@ button.small.sel{background:var(--acc);color:#2A1A0E;border-color:var(--acc)}
     <li><b>Turn:</b> flick the right stick.</li>
     <li><b>Jump:</b> push down hard and let go, or press A. <b>Climb:</b> grab up the tree trunk with your paws, or walk into it with the joystick.</li>
     <li><b>Grab food:</b> point the beam at it and pull the trigger. Pull again to stuff your cheeks.</li>
+    <li><b>Burrows:</b> walk into your burrow hole to go home. Walk into someone else's to visit. In a stealing room, point at their jars and pull the trigger to steal, press Y to get out, and run back to your own burrow. If someone steals from you, hit them to get it back!</li>
     <li><b>Go home:</b> Y. At home, point at the right jar and pull the trigger. A eats.</li>
     <li><b>B</b> re-measures your height if you switch between sitting and standing. <b>X</b> mutes your voice.</li>
    </ul>
@@ -130,6 +132,7 @@ scene.fog=new THREE.Fog(0xF0D5A6,14,135);
 scene.background=new THREE.Color(0xF4DFB2);
 
 const mat=(c,o={})=>new THREE.MeshLambertMaterial({color:c,flatShading:o.flat??true,...o});
+const SLOTS=[[6,3],[-6,3],[9,-5],[-9,-5],[6,-13],[-6,-13],[10,11],[-10,11]];
 const C={olive:0x4E5228,moss:0x6E6A32,ochre:0xA8743A,rust:0x9E4E26,trunk:0x8A6040,trunkL:0x9E7048,grassA:0x6E6A32,grassB:0xA88C42,path:0xDDB886};
 
 // ---------- FOREST ----------
@@ -199,7 +202,7 @@ function tree(x,z,h,r){
  trunks.push({x,z,r,path,perch,climbTop:p.y+1.1*k+.15,reach2:Math.pow(h*.6+4,2)});
 }
 for(let i=0;i<75;i++){
- let x=RS(-100,100),z=RS(-100,100);const px=Math.sin(z*0.06)*6;
+ let x=RS(-100,100),z=RS(-100,100);if(SLOTS.some(p=>Math.hypot(x-p[0],z-p[1])<5))continue;const px=Math.sin(z*0.06)*6;
  if(Math.abs(x-px)<5&&z<45&&z>-85)x+=x>px?8:-8;
  if(Math.hypot(x,z)<6)continue;
  const d=Math.hypot(x,z);tree(x,z,RS(12,22)*(d>60?1.2:1),RS(.45,.8));
@@ -464,12 +467,12 @@ function sortCurrent(jk){
 
 // ---------- STATE ----------
 const st={cheeks:[],stamina:100,hoard:{},time:0.30,where:'forest',fpos:[0,0,8],fyaw:0};
-KEYS.forEach(k=>st.hoard[k]=0);
+KEYS.forEach(k=>st.hoard[k]=0);st.cheekFrom=[];let visiting=null,holeEntry=false;
 try{const s=JSON.parse(localStorage.getItem('hoarding-v01')||'null');if(s){Object.assign(st.hoard,s.hoard||{});st.time=s.time??st.time}}catch(e){}
-const save=()=>{try{localStorage.setItem('hoarding-v01',JSON.stringify({hoard:st.hoard,time:st.time}))}catch(e){}};
+const save=()=>{try{localStorage.setItem('hoarding-v01',JSON.stringify({hoard:st.hoard,time:st.time}))}catch(e){}if(typeof broadcastHoard=='function')broadcastHoard()};
 window.claude?.hot?.snapshot?.(()=>({hoard:st.hoard,cheeks:st.cheeks,stamina:st.stamina,time:st.time}));
 const hd=window.claude?.hot?.data;if(hd&&hd.hoard){Object.assign(st.hoard,hd.hoard);st.cheeks=hd.cheeks||[];st.stamina=hd.stamina??100;st.time=hd.time??st.time}
-function refreshJars(){for(const k in jars){const j=jars[k];j.n=st.hoard[k]||0;j.fill.visible=j.n>0;j.lab.material.map.dispose();j.lab.material.map=labelTex(j.name+' '+j.n);j.lab.material.needsUpdate=true}}
+function refreshJars(){for(const k in jars){const j=jars[k];j.n=(visiting?(NET.hoards[visiting]||{}):st.hoard)[k]||0;j.fill.visible=j.n>0;j.lab.material.map.dispose();j.lab.material.map=labelTex(j.name+' '+j.n);j.lab.material.needsUpdate=true}}
 refreshJars();
 
 // ---------- HUD ----------
@@ -509,14 +512,15 @@ function lookTarget(){
 let held=null;// desktop: picked basket item to sort
 function stuff(item){
  if(st.cheeks.length>=10){toast('Your cheeks are full. Press B to go home.');return false}
- st.cheeks.push(item.userData.kind);const s=item.userData.spawn;netTake(item);forest.remove(item);items.splice(items.indexOf(item),1);s.item=null;s.timer=R(40,90);
+ st.cheeks.push(item.userData.kind);st.cheekFrom.push(null);const s=item.userData.spawn;netTake(item);forest.remove(item);items.splice(items.indexOf(item),1);s.item=null;s.timer=R(40,90);
  const f=FOOD[item.userData.kind];toast(`Nom! ${f.name} (${f.rar})`+(st.cheeks.length>=10?' · Cheeks full!':''));return true;
 }
 function clickAct(){
+ if(st.where=='forest'&&tryHitLook())return;
  const t=lookTarget();if(!t)return;
  if(st.where=='forest'){stuff(t);return}
  const jk=Object.keys(jars).find(k=>jars[k].g===t);
- if(jk){if(current)sortCurrent(jk);else toast('Nothing to sort right now.')}
+ if(jk){if(visiting)stealFrom(jk);else if(current)sortCurrent(jk);else toast('Nothing to sort right now.')}
 }
 function sortInto(it,jk){
  if(it.userData.kind!==jk){toast(`That goes in the ${FOOD[it.userData.kind].name} jar.`);return}
@@ -524,21 +528,23 @@ function sortInto(it,jk){
  toast(`${FOOD[jk].name} stored · ${st.hoard[jk]} in the jar`);
 }
 function eat(){
- if(st.where!='home'){toast('Eat from your hoard at home.');return}
+ if(st.where!='home'||visiting){toast('Eat from your own hoard at home.');return}
  const k=KEYS.slice().sort((a,b)=>(FOOD[a].rar=='Common'?0:1)-(FOOD[b].rar=='Common'?0:1)).find(k=>st.hoard[k]>0);
  if(!k){toast('Your jars are empty. Go forage!');return}
  st.hoard[k]--;st.stamina=Math.min(100,st.stamina+25);refreshJars();save();toast(`Ate a ${FOOD[k].name.toLowerCase()} · stamina +25`);
 }
 function toggleHome(){
+ if(visiting){leaveVisit();return}
+ if(st.where=='forest'&&st.cheekFrom.some(Boolean)&&!holeEntry){toast("You're carrying stolen food! Run back to your own burrow to keep it.");return}
  for(const h of (typeof hands!='undefined'?hands:[]))h.anchor=null;bvy=0;climbing=false;climbT=null;onGround=true;if(typeof mvel!='undefined'){mvel.set(0,0,0);vy=0}
  if(st.where=='forest'){
   st.fpos=[rig.position.x,rig.position.y,rig.position.z];st.fyaw=yaw;st.where='home';forest.visible=false;home.visible=true;
   rig.position.set(0,0,-998.6);yaw=0;scene.fog.far=1e5;scene.fog.near=1e5;
   // unpack cheeks into basket
   st.cheeks.forEach((k,i)=>{const m=foodMesh(k);m.scale.setScalar(1.3);m.position.set(basket.position.x+R(-.18,.18),.22+i*.02,basket.position.z+R(-.18,.18));home.add(m);basketItems.push(m)});
-  st.cheeks=[];if(basketItems.length)presentNext();else toast('Welcome home.');
+  secureLoot();st.cheeks=[];st.cheekFrom=[];if(basketItems.length)presentNext();else toast('Welcome home.');
  }else{
-  st.where='forest';home.visible=false;forest.visible=true;rig.position.set(...st.fpos);yaw=st.fyaw;toast('Back where you left off.');
+  st.where='forest';home.visible=false;forest.visible=true;rig.position.set(...st.fpos);yaw=st.fyaw;holeCool=1.5;toast('Back where you left off.');
  }
 }
 // XR controllers
@@ -625,7 +631,7 @@ function xrUpdate(dt){
    if(best){h.holding=best;h.grip.attach(best);if(st.where=='forest')netTake(best)}
   }
   // trigger: pull from afar / stuff held / sort into jar
-  if(trig&&!h.prevTrig&&st.where=='home'){const t=pointAt(h);const jk=t&&Object.keys(jars).find(k=>jars[k].g===t);if(jk)sortCurrent(jk)}
+  if(trig&&!h.prevTrig&&st.where=='home'){const t=pointAt(h);const jk=t&&Object.keys(jars).find(k=>jars[k].g===t);if(jk){if(visiting)stealFrom(jk);else sortCurrent(jk)}}
   else if(trig&&!h.prevTrig){
    if(h.holding){
     if(st.where=='forest')stuffHeld(h);
@@ -847,7 +853,7 @@ function drawPlayers(dt){
 }
 function myPose(){
  const h=camera.getWorldPosition(new THREE.Vector3()),f=new THREE.Vector3();camera.getWorldDirection(f);
- const d={t:'p',id:NET.myId,n:NET.name,w:st.where,m:NET.stream?1:0,h:[+h.x.toFixed(3),+h.y.toFixed(3),+h.z.toFixed(3),+Math.atan2(-f.x,-f.z).toFixed(3)],l:0,r:0};
+ const d={t:'p',id:NET.myId,th:[...new Set(st.cheekFrom.filter(Boolean))],n:NET.name,w:st.where,m:NET.stream?1:0,h:[+h.x.toFixed(3),+h.y.toFixed(3),+h.z.toFixed(3),+Math.atan2(-f.x,-f.z).toFixed(3)],l:0,r:0};
  if(renderer.xr.isPresenting)for(const hd of hands){if(!hd.gamepad)continue;const p=hd.grip.getWorldPosition(new THREE.Vector3());d[hd.hand=='left'?'l':'r']=[+p.x.toFixed(3),+p.y.toFixed(3),+p.z.toFixed(3)]}
  return d;
 }
@@ -870,13 +876,14 @@ function gotTake(i){
 }
 function gotSpawn(i,k){const s=spawns[i];if(!s)return;if(s.item&&!s.item.userData.claimed){forest.remove(s.item);items.splice(items.indexOf(s.item),1)}spawnAt(s,k)}
 function hostGot(c,d){
- d.id=c.peer;
+ if(d.t!='hoard')d.id=c.peer;burrowMsg(d);
  if(d.t=='p')playerPose(c.peer,d);
  if(d.t=='take')gotTake(d.i);
  for(const id in NET.conns)if(id!==c.peer){try{NET.conns[id].send(d)}catch(e){}}
 }
 function clientGot(d){
- if(d.t=='welcome'){st.time=d.time;loadFood(d.food);setNet(`In room ${NET.code}. Press Enter VR or Play.`);toast(`Joined room ${NET.code}`)}
+ burrowMsg(d);
+ if(d.t=='welcome'){st.time=d.time;loadFood(d.food);NET.slots=d.slots||{};NET.mode=d.mode||'steal';refreshBurrows();broadcastHoard();setNet(`In room ${NET.code}. Press Enter VR or Play.`);toast(`Joined room ${NET.code}`)}
  if(d.t=='p'&&d.id&&d.id!==NET.myId)playerPose(d.id,d);
  if(d.t=='take')gotTake(d.i);
  if(d.t=='spawn')gotSpawn(d.i,d.k);
@@ -885,7 +892,7 @@ function clientGot(d){
 }
 function roomClosed(){
  if(!NET.on)return;NET.on=false;for(const id in NET.players)removePlayer(id);
- toast('The room closed. You can keep playing alone.');setNet('The room closed.');roomUI();
+ toast('The room closed. You can keep playing alone.');NET.slots={};if(visiting)leaveVisit();refreshBurrows();setNet('The room closed.');roomUI();
 }
 function roomUI(){
  $('roompill').style.display=NET.on?'':'none';
@@ -901,12 +908,12 @@ $('mkroom').onclick=async()=>{
  const tryOpen=()=>{
   const code=genCode();setNet('Making a room…');
   const p=makePeer(hostId(code));NET.peer=p;
-  p.on('open',id=>{NET.on=true;NET.host=true;NET.myId=id;NET.code=code;setNet(`Your room code is ${code}. Share it, then press Enter VR or Play.`);roomUI()});
+  p.on('open',id=>{NET.on=true;NET.host=true;NET.myId=id;NET.code=code;NET.slots={[id]:0};refreshBurrows();setNet(`Your room code is ${code}. Share it, then press Enter VR or Play.`);roomUI()});
   p.on('error',e=>{if(e.type=='unavailable-id'){p.destroy();tryOpen()}else if(!NET.on){setNet('Could not make a room ('+e.type+'). Try again.');$('mkroom').disabled=false;$('join').disabled=false}});
   p.on('connection',c=>{
-   c.on('open',()=>{NET.conns[c.peer]=c;c.send({t:'welcome',time:st.time,food:foodState()});c.send(myPose());for(const id in NET.players)if(NET.players[id].d)c.send(Object.assign({},NET.players[id].d,{id}))});
+   c.on('open',()=>{NET.conns[c.peer]=c;assignSlot(c.peer);c.send({t:'welcome',time:st.time,food:foodState(),slots:NET.slots,mode:NET.mode});hostSlots();c.send({t:'hoard',id:NET.myId,h:st.hoard});for(const hid in NET.hoards)c.send({t:'hoard',id:hid,h:NET.hoards[hid]});c.send(myPose());for(const id in NET.players)if(NET.players[id].d)c.send(Object.assign({},NET.players[id].d,{id}))});
    c.on('data',d=>hostGot(c,d));
-   c.on('close',()=>{delete NET.conns[c.peer];removePlayer(c.peer);netSend({t:'bye',id:c.peer});roomUI()});
+   c.on('close',()=>{delete NET.conns[c.peer];delete NET.slots[c.peer];hostSlots();removePlayer(c.peer);netSend({t:'bye',id:c.peer});roomUI()});
   });
  };
  tryOpen();
@@ -931,6 +938,119 @@ function netUpdate(dt){
  const now=performance.now();for(const id in NET.players)if(now-NET.players[id].seen>15000)removePlayer(id);
  drawPlayers(dt);roomUI();
 }
+
+// ---------- BURROWS & STEALING ----------
+// each player in a room gets a burrow hole near the start, with a name sign
+NET.mode='steal';NET.slots={};NET.hoards={};
+const burrows=SLOTS.map((p,i)=>{
+ const g=new THREE.Group();const y=groundY(p[0],p[1]);g.position.set(p[0],y,p[1]);
+ const mound=new THREE.Mesh(new THREE.SphereGeometry(1.25,20,10,0,Math.PI*2,0,Math.PI/2),new THREE.MeshLambertMaterial({color:0x6E4A2C}));mound.scale.y=.32;g.add(mound);
+ const hole=new THREE.Mesh(new THREE.CircleGeometry(.62,24),new THREE.MeshBasicMaterial({color:0x120A05}));hole.rotation.x=-Math.PI/2;hole.position.y=.41;g.add(hole);
+ const rim=new THREE.Mesh(new THREE.TorusGeometry(.64,.09,8,24),new THREE.MeshLambertMaterial({color:0x4E3220}));rim.rotation.x=-Math.PI/2;rim.position.y=.4;g.add(rim);
+ // little sign
+ const post=new THREE.Mesh(new THREE.CylinderGeometry(.04,.05,1.1,6),new THREE.MeshLambertMaterial({color:0x6A4A30}));post.position.set(1.15,.55,0);g.add(post);
+ const sc=document.createElement('canvas');sc.width=256;sc.height=96;const sTex=new THREE.CanvasTexture(sc);sTex.colorSpace=THREE.SRGBColorSpace;
+ const board=new THREE.Mesh(new THREE.BoxGeometry(.9,.34,.05),[0,0,0,0,0,0].map((_,k)=>new THREE.MeshLambertMaterial(k==4||k==5?{map:sTex}:{color:0x8A6040})));
+ board.position.set(1.15,1.05,0);g.add(board);
+ g.lookAt(0,y,8);g.visible=false;forest.add(g);
+ return {g,p,hole,sc,sTex,text:'',owner:null};
+});
+function signText(b,txt){if(b.text===txt)return;b.text=txt;const x=b.sc.getContext('2d');x.fillStyle='#C9A26A';x.fillRect(0,0,256,96);x.strokeStyle='#5A3A22';x.lineWidth=8;x.strokeRect(4,4,248,88);
+ x.fillStyle='#3A2414';x.font='bold 40px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(txt,128,50,230);b.sTex.needsUpdate=true}
+function mySlot(){return NET.on?NET.slots[NET.myId]:0}
+function nameOf(id){if(id===NET.myId||!NET.on)return NET.name||'You';return NET.players[id]?.name||'Squirrel'}
+function refreshBurrows(){
+ const own={};if(NET.on)for(const id in NET.slots)own[NET.slots[id]]=id;else own[0]=NET.myId||'me';
+ burrows.forEach((b,i)=>{const id=own[i];b.owner=id||null;b.g.visible=!!id;if(id){const mine=!NET.on||id===NET.myId;signText(b,mine?(NET.on?NET.name+' (you)':'Your burrow'):nameOf(id)+"'s")}});
+}
+refreshBurrows();
+const myLoot=()=>st.cheekFrom.filter(Boolean);
+// visiting someone else's burrow reuses the home room with their jars
+let holeCool=0;
+function enterBurrow(b){
+ const out=new THREE.Vector3(b.p[0],0,b.p[1]);const toSpawn=new THREE.Vector3(0,0,8).sub(out).setY(0).normalize().multiplyScalar(2.2);out.add(toSpawn);
+ if(b.owner===NET.myId||!NET.on){holeEntry=true;toggleHome();holeEntry=false;if(st.where=='home')st.fpos=[out.x,groundY(out.x,out.z),out.z];return}
+ for(const h of (typeof hands!='undefined'?hands:[]))h.anchor=null;
+ st.fpos=[out.x,groundY(out.x,out.z),out.z];st.fyaw=yaw;visiting=b.owner;st.where='home';forest.visible=false;home.visible=true;
+ basketItems.forEach(m=>m.visible=false);
+ rig.position.set(0,0,-998.6);yaw=0;scene.fog.far=1e5;scene.fog.near=1e5;refreshJars();
+ toast(NET.mode=='cozy'?`Visiting ${nameOf(b.owner)}'s burrow (cozy room: just looking!)`:`You're in ${nameOf(b.owner)}'s burrow! Point at a jar and pull the trigger to steal. Y gets you out.`);
+}
+function leaveVisit(){
+ visiting=null;st.where='home';basketItems.forEach(m=>m.visible=true);
+ st.where='forest';home.visible=false;forest.visible=true;rig.position.set(...st.fpos);yaw=st.fyaw;refreshJars();holeCool=1.2;
+ if(myLoot().length)toast('Run back to YOUR burrow to keep the food!');
+}
+function stealFrom(jk){
+ if(NET.mode=='cozy'){toast('This is a cozy room, so no stealing. Just looking!');return}
+ const h=NET.hoards[visiting]||{};
+ if(!(h[jk]>0)){toast(`Their ${FOOD[jk].name.toLowerCase()} jar is empty.`);return}
+ if(st.cheeks.length>=10){toast('Your cheeks are full! Press Y to get out and run home.');return}
+ h[jk]--;refreshJars();st.cheeks.push(jk);st.cheekFrom.push(visiting);
+ netSend({t:'steal',to:visiting,by:NET.myId,k:jk});
+ toast(`Stole a ${FOOD[jk].name.toLowerCase()}! Press Y to get out, then run to your burrow.`);
+}
+function secureLoot(){
+ const by={};st.cheekFrom.forEach(o=>{if(o)by[o]=(by[o]||0)+1});
+ let n=0;for(const o in by){n+=by[o];netSend({t:'secured',to:o,by:NET.myId,n:by[o]})}
+ if(n)setTimeout(()=>toast(`You got away with ${n} stolen food${n>1?'s':''}! Sort them into your jars.`),900);
+}
+function broadcastHoard(){if(NET.on)netSend({t:'hoard',id:NET.myId,h:st.hoard})}
+// thief marker above a squirrel carrying someone's food
+const markTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#D8452B';x.beginPath();x.arc(32,32,28,0,7);x.fill();x.fillStyle='#FFF4E0';x.font='bold 44px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('!',32,35);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t})();
+const thiefMat=new THREE.MeshLambertMaterial({color:0xC0442A,emissive:0x601808});
+let hitCool=0;const alerted={};
+function hitThief(id){if(hitCool>0)return;hitCool=1;netSend({t:'hit',to:id,by:NET.myId});toast(`Got ${nameOf(id)}! Your food is coming back.`)}
+function tryHitLook(){
+ if(!NET.on)return false;ray.setFromCamera({x:0,y:0},camera);
+ for(const id in NET.players){const p=NET.players[id];if(!p.d?.th?.includes(NET.myId)||!p.root.visible)continue;
+  if(ray.intersectObject(p.root,true).some(h=>h.distance<4)){hitThief(id);return true}}
+ return false;
+}
+function burrowMsg(d){
+ if(d.t=='slots'){NET.slots=d.m;NET.mode=d.mode||NET.mode;refreshBurrows()}
+ if(d.t=='hoard'&&d.id&&d.id!==NET.myId){NET.hoards[d.id]=Object.assign({},d.h);if(visiting===d.id)refreshJars()}
+ if(d.to!==NET.myId)return;
+ if(d.t=='steal'){st.hoard[d.k]=Math.max(0,(st.hoard[d.k]||0)-1);save();if(st.where=='home'&&!visiting)refreshJars();
+  toast(`⚠ ${nameOf(d.by)} is stealing your ${FOOD[d.k].name.toLowerCase()}! Find them and hit them!`);
+  try{for(const h of hands)h.gamepad?.hapticActuators?.[0]?.pulse(.8,200)}catch(e){}}
+ if(d.t=='hit'){const ks=[];for(let i=st.cheeks.length-1;i>=0;i--)if(st.cheekFrom[i]===d.by){ks.push(st.cheeks[i]);st.cheeks.splice(i,1);st.cheekFrom.splice(i,1)}
+  if(ks.length){netSend({t:'return',to:d.by,by:NET.myId,ks});
+   if(visiting)leaveVisit();if(st.where=='forest'){rig.position.set(0,groundY(0,8),8);pushMom.set(0,0,0);bvy=0}
+   toast(`${nameOf(d.by)} caught you! Their food went back, and you're back at the start.`)}}
+ if(d.t=='return'){for(const k of d.ks)st.hoard[k]=(st.hoard[k]||0)+1;save();if(st.where=='home'&&!visiting)refreshJars();toast(`You got ${d.ks.length} food${d.ks.length>1?'s':''} back from ${nameOf(d.by)}!`)}
+ if(d.t=='secured')toast(`${nameOf(d.by)} got away with ${d.n} of your food${d.n>1?'s':''}. Get them next time!`);
+}
+let hoardT=0,signT=0;
+function burrowUpdate(dt){
+ holeCool=Math.max(0,holeCool-dt);hitCool=Math.max(0,hitCool-dt);
+ // walk into a burrow hole to go in
+ if(st.where=='forest'&&holeCool<=0){const c=camera.getWorldPosition(new THREE.Vector3());
+  for(const b of burrows){if(!b.g.visible)continue;if(Math.hypot(c.x-b.p[0],c.z-b.p[1])<.75){holeCool=1.5;enterBurrow(b);break}}}
+ if(NET.on){
+  hoardT-=dt;if(hoardT<=0){hoardT=3;broadcastHoard()}
+  signT-=dt;if(signT<=0){signT=2;refreshBurrows()}
+  // thieves: red glow + "!" (and hit them if they stole from you)
+  for(const id in NET.players){const p=NET.players[id];const th=p.d?.th||[];const isThief=th.length>0;
+   if(!p.mark){p.mark=new THREE.Sprite(new THREE.SpriteMaterial({map:markTex,depthWrite:false}));p.mark.scale.set(.32,.32,1);p.root.add(p.mark);p.baseMat=p.head.children[0].material}
+   p.mark.visible=isThief&&p.root.visible;if(p.cur)p.mark.position.set(p.cur.h.x,p.cur.h.y+.6,p.cur.h.z);
+   const m=isThief?thiefMat:p.baseMat;p.root.traverse(o=>{if(o.isMesh&&o.material!==m)o.material=m});
+   if(th.includes(NET.myId)){
+    if(!alerted[id]){alerted[id]=1;toast(`${p.name} has your food! Hit them to get it back.`)}
+    if(renderer.xr.isPresenting&&p.root.visible&&p.cur)for(const h of hands){if(!h.gamepad)continue;h.grip.getWorldPosition(tmpV);
+     const sp=h.hv?h.hv.length():0;const body=p.body.position;
+     if((tmpV.distanceTo(p.cur.h)<.45||tmpV.distanceTo(body)<.55)&&sp>1.0)hitThief(id)}
+   }else alerted[id]=0;
+  }
+ }
+ // track hand speed for hitting
+ if(renderer.xr.isPresenting)for(const h of hands){if(!h.gamepad)continue;h.grip.getWorldPosition(tmpV);if(!h.hp)h.hp=tmpV.clone();h.hv.copy(tmpV).sub(h.hp).divideScalar(Math.max(dt,1e-3));h.hp.copy(tmpV)}
+}
+// room mode buttons (stealing / cozy)
+function setMode(m){NET.mode=m;$('mSteal').classList.toggle('sel',m=='steal');$('mCozy').classList.toggle('sel',m=='cozy')}
+$('mSteal').onclick=()=>setMode('steal');$('mCozy').onclick=()=>setMode('cozy');setMode('steal');
+function assignSlot(id){const used=new Set(Object.values(NET.slots));for(let i=0;i<SLOTS.length;i++)if(!used.has(i)){NET.slots[id]=i;return}}
+function hostSlots(){netSend({t:'slots',m:NET.slots,mode:NET.mode});refreshBurrows()}
 
 // ---------- LOOP ----------
 const clock=new THREE.Clock();let started=false;
@@ -961,7 +1081,7 @@ function frame(){
  }
  // respawn
  if(!NET.on||NET.host)for(const s of spawns){if(!s.item){s.timer-=dt;if(s.timer<=0){const k=spawnAt(s);if(NET.on)netSend({t:'spawn',i:spawns.indexOf(s),k})}}}
- netUpdate(dt);
+ netUpdate(dt);burrowUpdate(dt);
  for(const it of items){if(it.userData.sp)it.userData.sp.material.opacity=.6+.4*Math.sin(t*3+it.position.x)}
  // fireflies drift
  if(fireflies.visible){for(let i=0;i<ffN;i++){const b=ffBase[i];ffPos[i*3]=b[0]+Math.sin(t*.6+b[3])*.8;ffPos[i*3+1]=b[1]+Math.sin(t*1.1+b[3]*2)*.3;ffPos[i*3+2]=b[2]+Math.cos(t*.5+b[3])*.8}ffGeo.attributes.position.needsUpdate=true}
